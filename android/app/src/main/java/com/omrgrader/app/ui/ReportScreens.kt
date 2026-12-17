@@ -175,7 +175,7 @@ private fun Histogram(scores: List<Double>, max: Double) {
         val w = size.width / bins
         for (i in 0 until bins) {
             val h = size.height * counts[i] / top
-            drawRect(if (i < bins / 2) Amber else Teal,
+            drawRect(if (i < bins / 2) Accent else Brand,
                 topLeft = Offset(i * w + 3f, size.height - h), size = Size(w - 6f, h))
         }
     }

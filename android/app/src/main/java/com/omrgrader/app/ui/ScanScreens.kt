@@ -236,7 +236,7 @@ private fun CameraScanner(e: Exam, keyMode: Boolean) {
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(20.dp)) {
             OutlinedButton(onClick = { torch = !torch; camera?.cameraControl?.enableTorch(torch) },
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = if (torch) Amber else Color(0x99000000), contentColor = Color.White)) {
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = if (torch) Accent else Color(0x99000000), contentColor = Color.White)) {
                 Icon(Icons.Default.Star, null); Text(" " + L.t("torch"))
             }
         }

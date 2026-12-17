@@ -102,7 +102,7 @@ fun HomeScreen() {
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.14f))
                 .clickable { Nav.tab = TAB_SCAN }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Amber, Color(0xFFF7C855)))),
+                Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Accent, Color(0xFFFF9C7E)))),
                     contentAlignment = Alignment.Center) {
                     Text("⌖", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 }
@@ -115,12 +115,12 @@ fun HomeScreen() {
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatTile("${Repo.exams.size}", L.t("exams"), Teal, "📝", Modifier.weight(1f).clickable { Nav.tab = TAB_EXAMS })
-            StatTile("${Repo.students.size}", L.t("students"), Amber, "🎓", Modifier.weight(1f).clickable { Nav.tab = TAB_STUDENTS })
+            StatTile("${Repo.exams.size}", L.t("exams"), Brand, "📝", Modifier.weight(1f).clickable { Nav.tab = TAB_EXAMS })
+            StatTile("${Repo.students.size}", L.t("students"), Accent, "🎓", Modifier.weight(1f).clickable { Nav.tab = TAB_STUDENTS })
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatTile("$nSheets", L.t("sheetsGraded"), Amber, "✅", Modifier.weight(1f))
-            StatTile(avg, L.t("avgScore"), Teal, "📊", Modifier.weight(1f))
+            StatTile("$nSheets", L.t("sheetsGraded"), Accent, "✅", Modifier.weight(1f))
+            StatTile(avg, L.t("avgScore"), Brand, "📊", Modifier.weight(1f))
         }
         Column(Modifier.padding(horizontal = 16.dp)) {
             if (Repo.exams.isEmpty()) {
@@ -140,7 +140,7 @@ fun HomeScreen() {
 private fun StepCard(n: String, title: String, text: String, done: Boolean, onClick: () -> Unit) {
     SoftCard(Modifier.padding(vertical = 5.dp), onClick = onClick, pad = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(if (done) Ok else Teal), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(if (done) Ok else Brand), contentAlignment = Alignment.Center) {
                 Text(if (done) "✓" else n, color = Color.White, fontWeight = FontWeight.ExtraBold)
             }
             Spacer(Modifier.width(12.dp))
@@ -160,7 +160,7 @@ fun ExamCard(e: Exam, onClick: () -> Unit = { Nav.go(Scr.ExamHome(e.id)) }) {
     val kd = keyDone(e)
     SoftCard(Modifier.padding(vertical = 5.dp), onClick = onClick, pad = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(CircleShape).background(SoftTeal), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(SoftBrand), contentAlignment = Alignment.Center) {
                 Text("📝", fontSize = 20.sp)
             }
             Spacer(Modifier.width(12.dp))
@@ -331,12 +331,12 @@ fun ExamHomeScreen(id: String) {
     Scaffold(topBar = { Bar(e.title.ifBlank { e.id }, subtitle = "ID: ${e.id}") }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatTile("${e.totalQuestions}", L.t("questions"), Teal, "📝", Modifier.weight(1f))
-                StatTile("$nRes", L.t("sheetsGraded"), Amber, "✅", Modifier.weight(1f))
+                StatTile("${e.totalQuestions}", L.t("questions"), Brand, "📝", Modifier.weight(1f))
+                StatTile("$nRes", L.t("sheetsGraded"), Accent, "✅", Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Pill("$pages ${L.t("pages")}", Teal); Spacer(Modifier.width(6.dp))
+                Pill("$pages ${L.t("pages")}", Brand); Spacer(Modifier.width(6.dp))
                 Pill("${L.t("maxScore")}: ${fmtScore(e.maxScore())}", Info); Spacer(Modifier.width(6.dp))
                 Pill("${L.t("answerKey")} $keyDone/${e.totalQuestions}", if (keyDone == e.totalQuestions) Ok else Warn)
             }

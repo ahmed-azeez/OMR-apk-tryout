@@ -93,8 +93,8 @@ fun StudentsScreen() {
             items(list.take(2000), key = { it.id }) { s ->
                 SoftCard(Modifier.padding(vertical = 4.dp), pad = 12.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(38.dp).clip(CircleShape).background(SoftTeal), contentAlignment = Alignment.Center) {
-                            Text(s.name.trim().firstOrNull()?.toString() ?: "؟", color = Teal, fontWeight = FontWeight.ExtraBold)
+                        Box(Modifier.size(38.dp).clip(CircleShape).background(SoftBrand), contentAlignment = Alignment.Center) {
+                            Text(s.name.trim().firstOrNull()?.toString() ?: "؟", color = Brand, fontWeight = FontWeight.ExtraBold)
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
@@ -102,7 +102,7 @@ fun StudentsScreen() {
                             val extra = listOf(s.dept, s.stage, s.group).filter { it.isNotBlank() }.joinToString(" · ")
                             if (extra.isNotEmpty()) Text(extra, fontSize = 12.sp, color = Muted, maxLines = 1)
                         }
-                        Pill(s.id, Teal)
+                        Pill(s.id, Brand)
                     }
                 }
             }
@@ -140,7 +140,7 @@ fun SettingsScreen() {
             }
             SectionTitle(L.t("aboutTitle"))
             SoftCard(pad = 14.dp) {
-                Text("OMR Grader 0.2.0", fontWeight = FontWeight.Bold, color = Ink)
+                Text("OMR Grader 0.3.0", fontWeight = FontWeight.Bold, color = Ink)
                 Text(L.t("about"), color = Muted, fontSize = 13.sp)
             }
         }

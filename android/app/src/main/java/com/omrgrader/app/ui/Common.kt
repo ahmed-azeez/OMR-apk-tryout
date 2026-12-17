@@ -71,7 +71,7 @@ fun AppRoot() {
     val dir = if (L.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     MaterialTheme(
         colorScheme = lightColorScheme(
-            primary = Teal, secondary = Amber, tertiary = Ok, background = Bg, surface = Color.White, onSurface = Ink,
+            primary = Brand, secondary = Accent, tertiary = Ok, background = Bg, surface = Color.White, onSurface = Ink,
             surfaceContainerHigh = Color.White, surfaceContainer = Color.White, surfaceContainerLow = Color.White,
             surfaceContainerHighest = Bg
         ),
@@ -115,7 +115,7 @@ fun MenuButton(text: String, icon: ImageVector, enabled: Boolean = true, sub: St
 
 /** A row of answer bubbles, always left-to-right like the printed sheet. Selected = filled. */
 @Composable
-fun BubbleRow(labels: List<String>, selected: List<Int>, ring: Color = Teal, enabled: Boolean = true, onTap: (Int) -> Unit) {
+fun BubbleRow(labels: List<String>, selected: List<Int>, ring: Color = Brand, enabled: Boolean = true, onTap: (Int) -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             labels.forEachIndexed { i, lab ->
