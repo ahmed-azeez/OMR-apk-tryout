@@ -1,0 +1,62 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["prototype/**", "docs/**", "README.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build
+        working-directory: android
+        run: |
+          set -o pipefail
+          gradle :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Publish release "latest"
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk OMR-Grader.apk
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest OMR-Grader.apk \
+            --title "OMR Grader – latest build" \
+            --notes "Automatic build of ${GITHUB_SHA::7}. Download OMR-Grader.apk on your Android phone and open it to install (allow installing from this source when asked)." \
+            --target "$GITHUB_SHA"
+
+      - name: Save build output to ci-output branch
+        if: always()
+        run: |
+          mkdir -p ci-out
+          cp android/build.log ci-out/ 2>/dev/null || echo "no log" > ci-out/build.log
+          grep -E "^e: |error:|FAILURE|What went wrong" -A3 android/build.log > ci-out/errors.txt 2>/dev/null || true
+          [ -f OMR-Grader.apk ] && cp OMR-Grader.apk ci-out/
+          echo "${{ job.status }} $GITHUB_SHA" > ci-out/STATUS
+          cd ci-out
+          git init -q
+          git checkout -q -b ci-output
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "build $GITHUB_SHA"
+          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-output
