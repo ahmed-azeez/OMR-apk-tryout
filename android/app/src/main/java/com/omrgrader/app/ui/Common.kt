@@ -1,37 +1,30 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package com.omrgrader.app.ui
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,13 +37,8 @@ import androidx.compose.ui.unit.sp
 import com.omrgrader.app.data.Repo
 import com.omrgrader.app.data.ScanRecord
 
-val Navy = Color(0xFF1E4E79)
-val Ok = Color(0xFF2E7D32)
-val Warn = Color(0xFFEF6C00)
-val Bad = Color(0xFFC62828)
-
+/** Inner pages, pushed on top of the bottom-bar tabs. */
 sealed class Scr {
-    data object Home : Scr()
     data class ExamEdit(val id: String?) : Scr()
     data class ExamHome(val id: String) : Scr()
     data class Key(val id: String) : Scr()
@@ -58,15 +46,17 @@ sealed class Scr {
     data class Review(val id: String, val uid: String?) : Scr()   // uid == null -> pending scan
     data class Results(val id: String) : Scr()
     data class Analysis(val id: String) : Scr()
-    data object Students : Scr()
-    data object Settings : Scr()
 }
 
 object Nav {
-    val stack = mutableStateListOf<Scr>(Scr.Home)
+    var tab by mutableIntStateOf(TAB_HOME)
+    val stack = mutableStateListOf<Scr>()
     fun go(s: Scr) { stack.add(s) }
-    fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-    fun replace(s: Scr) { if (stack.size > 1) stack.removeAt(stack.lastIndex); stack.add(s) }
+    fun back() {
+        if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else if (tab != TAB_HOME) tab = TAB_HOME
+    }
+    fun replace(s: Scr) { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex); stack.add(s) }
+    fun toTab(t: Int) { stack.clear(); tab = t }
 }
 
 /** Result of the latest camera scan, waiting for the review screen. */
@@ -79,62 +69,53 @@ object Pending {
 fun AppRoot() {
     @Suppress("UNUSED_VARIABLE") val v = Repo.version       // recompose on data / language change
     val dir = if (L.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-    CompositionLocalProvider(LocalLayoutDirection provides dir) {
-        MaterialTheme(colorScheme = lightColorScheme(primary = Navy, secondary = Color(0xFF3A7CA5), tertiary = Ok)) {
-            Surface(color = MaterialTheme.colorScheme.background) {
-                BackHandler(enabled = Nav.stack.size > 1) { Nav.back() }
-                when (val s = Nav.stack.last()) {
-                    Scr.Home -> HomeScreen()
-                    is Scr.ExamEdit -> ExamEditScreen(s.id)
-                    is Scr.ExamHome -> ExamHomeScreen(s.id)
-                    is Scr.Key -> KeyScreen(s.id)
-                    is Scr.Scan -> ScanScreen(s.id, s.keyMode)
-                    is Scr.Review -> ReviewScreen(s.id, s.uid)
-                    is Scr.Results -> ResultsScreen(s.id)
-                    is Scr.Analysis -> AnalysisScreen(s.id)
-                    Scr.Students -> StudentsScreen()
-                    Scr.Settings -> SettingsScreen()
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun Bar(title: String, back: Boolean = true, actions: @Composable RowScope.() -> Unit = {}) {
-    TopAppBar(
-        title = { Text(title, maxLines = 1) },
-        navigationIcon = {
-            if (back) IconButton(onClick = { Nav.back() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = L.t("back"))
-            }
-        },
-        actions = actions,
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = Navy, titleContentColor = Color.White,
-            navigationIconContentColor = Color.White, actionIconContentColor = Color.White
-        )
-    )
-}
-
-@Composable
-fun MenuButton(text: String, icon: ImageVector, enabled: Boolean = true, sub: String = "", onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick, enabled = enabled,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        border = BorderStroke(1.dp, Navy.copy(alpha = 0.4f))
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = Teal, secondary = Amber, tertiary = Ok, background = Bg, surface = Color.White, onSurface = Ink,
+            surfaceContainerHigh = Color.White, surfaceContainer = Color.White, surfaceContainerLow = Color.White,
+            surfaceContainerHighest = Bg
+        ),
+        typography = appTypography()
     ) {
-        Icon(icon, null, tint = Navy)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(text, fontWeight = FontWeight.Medium)
-            if (sub.isNotEmpty()) Text(sub, fontSize = 12.sp, color = Color.Gray)
+        CompositionLocalProvider(LocalLayoutDirection provides dir) {
+            BackHandler(enabled = Nav.stack.isNotEmpty() || Nav.tab != TAB_HOME) { Nav.back() }
+            Box(Modifier.fillMaxSize().background(Bg)) {
+                val target: Any = Nav.stack.lastOrNull() ?: Nav.tab
+                AnimatedContent(target, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { t ->
+                    when (t) {
+                        is Scr.ExamEdit -> ExamEditScreen(t.id)
+                        is Scr.ExamHome -> ExamHomeScreen(t.id)
+                        is Scr.Key -> KeyScreen(t.id)
+                        is Scr.Scan -> ScanScreen(t.id, t.keyMode)
+                        is Scr.Review -> ReviewScreen(t.id, t.uid)
+                        is Scr.Results -> ResultsScreen(t.id)
+                        is Scr.Analysis -> AnalysisScreen(t.id)
+                        TAB_EXAMS -> ExamsScreen()
+                        TAB_SCAN -> ScanTabScreen()
+                        TAB_STUDENTS -> StudentsScreen()
+                        TAB_MORE -> SettingsScreen()
+                        else -> HomeScreen()
+                    }
+                }
+                if (Nav.stack.isEmpty()) AppBottomBar(Nav.tab, Modifier.align(Alignment.BottomCenter)) { Nav.tab = it }
+            }
         }
     }
 }
 
-/** A row of answer bubbles, always left-to-right like the printed sheet. */
+/** Page header used as Scaffold topBar. Tab pages pass back = false. */
 @Composable
-fun BubbleRow(labels: List<String>, selected: List<Int>, ring: Color = Navy, enabled: Boolean = true, onTap: (Int) -> Unit) {
+fun Bar(title: String, back: Boolean = true, subtitle: String = "", actions: @Composable RowScope.() -> Unit = {}) {
+    GradientHeader(title, subtitle = subtitle, onBack = if (back) ({ Nav.back() }) else null, trailing = actions)
+}
+
+@Composable
+fun MenuButton(text: String, icon: ImageVector, enabled: Boolean = true, sub: String = "", onClick: () -> Unit) =
+    ActionCard(text, icon, sub, enabled, onClick = onClick)
+
+/** A row of answer bubbles, always left-to-right like the printed sheet. Selected = filled. */
+@Composable
+fun BubbleRow(labels: List<String>, selected: List<Int>, ring: Color = Teal, enabled: Boolean = true, onTap: (Int) -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             labels.forEachIndexed { i, lab ->
@@ -142,7 +123,7 @@ fun BubbleRow(labels: List<String>, selected: List<Int>, ring: Color = Navy, ena
                 Box(
                     Modifier.size(if (lab.length > 2) 44.dp else 34.dp)
                         .border(1.5.dp, ring, CircleShape)
-                        .background(if (on) ring else Color.Transparent, CircleShape)
+                        .background(if (on) ring else Color.White, CircleShape)
                         .clickable(enabled = enabled) { onTap(i) },
                     contentAlignment = Alignment.Center
                 ) {

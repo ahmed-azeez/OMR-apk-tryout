@@ -5,7 +5,13 @@ package com.omrgrader.app.ui
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,8 +74,8 @@ fun StudentsScreen() {
         query.isBlank() || it.id.contains(query) || it.name.contains(query, true) || it.group.contains(query, true)
     }
 
-    Scaffold(topBar = { Bar("${L.t("students")} (${Repo.students.size})") }) { pad ->
-        LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(12.dp)) {
+    Scaffold(topBar = { Bar(L.t("students"), back = false, subtitle = "${Repo.students.size} ${L.t("studentsCount")}") }) { pad ->
+        LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = NAV_SPACE)) {
             item {
                 MenuButton(L.t("importStudents"), Icons.Default.Add, sub = L.t("importHint")) {
                     picker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -82,27 +88,27 @@ fun StudentsScreen() {
                     MenuButton(L.t("clearAll"), Icons.Default.Delete) { askClear = true }
                     OutlinedTextField(query, { query = it }, label = { Text(L.t("search")) }, singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
-                } else Text(L.t("noStudents"), color = Color.Gray, modifier = Modifier.padding(20.dp))
+                } else EmptyState("🎓", L.t("noStudents"), L.t("importHint"))
             }
             items(list.take(2000), key = { it.id }) { s ->
-                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    Row {
-                        Text(s.id, fontWeight = FontWeight.Bold, modifier = Modifier.width(90.dp))
-                        Text(s.name)
+                SoftCard(Modifier.padding(vertical = 4.dp), pad = 12.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(38.dp).clip(CircleShape).background(SoftTeal), contentAlignment = Alignment.Center) {
+                            Text(s.name.trim().firstOrNull()?.toString() ?: "؟", color = Teal, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(s.name.ifBlank { s.id }, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+                            val extra = listOf(s.dept, s.stage, s.group).filter { it.isNotBlank() }.joinToString(" · ")
+                            if (extra.isNotEmpty()) Text(extra, fontSize = 12.sp, color = Muted, maxLines = 1)
+                        }
+                        Pill(s.id, Teal)
                     }
-                    val extra = listOf(s.dept, s.stage, s.group).filter { it.isNotBlank() }.joinToString(" · ")
-                    if (extra.isNotEmpty()) Text(extra, fontSize = 12.sp, color = Color.Gray)
                 }
-                HorizontalDivider(color = Color(0xFFEEEEEE))
             }
         }
     }
-    if (askClear) AlertDialog(
-        onDismissRequest = { askClear = false },
-        title = { Text(L.t("clearAll")) }, text = { Text(L.t("confirmDelete")) },
-        confirmButton = { TextButton(onClick = { askClear = false; Repo.clearStudents() }) { Text(L.t("delete"), color = Bad) } },
-        dismissButton = { TextButton(onClick = { askClear = false }) { Text(L.t("cancel")) } }
-    )
+    if (askClear) ConfirmDialog(L.t("clearAll"), L.t("confirmDelete"), L.t("delete"), onDismiss = { askClear = false }) { Repo.clearStudents() }
 }
 
 @Composable
@@ -114,24 +120,29 @@ fun SettingsScreen() {
         val ok = try { Exports.restore(ctx, uri) } catch (t: Throwable) { false }
         Toast.makeText(ctx, L.t(if (ok) "restored" else "restoreFailed"), Toast.LENGTH_LONG).show()
     }
-    Scaffold(topBar = { Bar(L.t("settings")) }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
-            Text(L.t("language"), fontWeight = FontWeight.Bold)
-            Row(Modifier.padding(vertical = 6.dp)) {
-                FilterChip(Repo.language == "ar", { Repo.setLanguage(ctx, "ar") }, label = { Text("العربية") })
+    Scaffold(topBar = { Bar(L.t("tabMore"), back = false) }) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = NAV_SPACE)) {
+            SectionTitle(L.t("language"))
+            Row {
+                AppChip("العربية", Repo.language == "ar") { Repo.setLanguage(ctx, "ar") }
                 Spacer(Modifier.width(8.dp))
-                FilterChip(Repo.language == "en", { Repo.setLanguage(ctx, "en") }, label = { Text("English") })
+                AppChip("English", Repo.language == "en") { Repo.setLanguage(ctx, "en") }
             }
-            HorizontalDivider(Modifier.padding(vertical = 10.dp))
+            SectionTitle(L.t("data"))
             MenuButton(L.t("backup"), Icons.Default.Share) {
                 Exports.share(ctx, Exports.backup(ctx), "application/zip", "OMR Grader backup")
             }
             MenuButton(L.t("restore"), Icons.Default.Refresh) {
                 restorePicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
             }
-            Spacer(Modifier.height(20.dp))
-            Text(L.t("about"), color = Color.Gray, fontSize = 13.sp)
-            Text("OMR Grader 0.1.0", color = Color.Gray, fontSize = 12.sp)
+            MenuButton(L.t("template"), Icons.Default.Add) {
+                Exports.share(ctx, Exports.studentTemplate(ctx), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            }
+            SectionTitle(L.t("aboutTitle"))
+            SoftCard(pad = 14.dp) {
+                Text("OMR Grader 0.2.0", fontWeight = FontWeight.Bold, color = Ink)
+                Text(L.t("about"), color = Muted, fontSize = 13.sp)
+            }
         }
     }
 }

@@ -3,7 +3,15 @@
 package com.omrgrader.app.ui
 
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import com.omrgrader.app.grade.Grader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -78,43 +86,120 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// ------------------------------------------------------------------ Home
+// ------------------------------------------------------------------ Home (dashboard tab)
 @Composable
 fun HomeScreen() {
     @Suppress("UNUSED_VARIABLE") val v = Repo.version
-    Scaffold(
-        topBar = {
-            Bar(L.t("appName"), back = false) {
-                IconButton(onClick = { Nav.go(Scr.Students) }) { Icon(Icons.Default.Person, L.t("students")) }
-                IconButton(onClick = { Nav.go(Scr.Settings) }) { Icon(Icons.Default.Settings, L.t("settings")) }
-            }
-        },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { Nav.go(Scr.ExamEdit(null)) }, containerColor = Navy, contentColor = Color.White) {
-                Icon(Icons.Default.Add, L.t("newExam"))
+    val nSheets = Repo.exams.sumOf { Repo.results(it.id).size }
+    val pcts = Repo.exams.flatMap { e -> Repo.results(e.id).map { Grader.grade(e, it).percent } }
+    val avg = if (pcts.isEmpty()) "—" else "${Math.round(pcts.average())}%"
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = NAV_SPACE)) {
+        GradientHeader(
+            title = L.t("welcome"),
+            subtitle = SimpleDateFormat("EEEE · yyyy-MM-dd", if (L.rtl) Locale("ar") else Locale.US).format(Date()),
+            top = L.t("appTagline")
+        ) {
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.14f))
+                .clickable { Nav.tab = TAB_SCAN }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Amber, Color(0xFFF7C855)))),
+                    contentAlignment = Alignment.Center) {
+                    Text("⌖", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(L.t("startScan"), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                    Text(L.t("startScanSub"), color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                }
+                Text(if (L.rtl) "‹" else "›", color = Color.White, fontSize = 26.sp)
             }
         }
-    ) { pad ->
-        if (Repo.exams.isEmpty()) {
-            Column(Modifier.padding(pad).fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(L.t("noExams"), color = Color.Gray)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatTile("${Repo.exams.size}", L.t("exams"), Teal, "📝", Modifier.weight(1f).clickable { Nav.tab = TAB_EXAMS })
+            StatTile("${Repo.students.size}", L.t("students"), Amber, "🎓", Modifier.weight(1f).clickable { Nav.tab = TAB_STUDENTS })
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatTile("$nSheets", L.t("sheetsGraded"), Amber, "✅", Modifier.weight(1f))
+            StatTile(avg, L.t("avgScore"), Teal, "📊", Modifier.weight(1f))
+        }
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            if (Repo.exams.isEmpty()) {
+                SectionTitle(L.t("threeSteps"))
+                StepCard("1", L.t("step1"), L.t("step1Sub"), false) { Nav.go(Scr.ExamEdit(null)) }
+                StepCard("2", L.t("step2"), L.t("step2Sub"), false) { Nav.go(Scr.ExamEdit(null)) }
+                StepCard("3", L.t("step3"), L.t("step3Sub"), false) { Nav.tab = TAB_SCAN }
+            } else {
+                SectionTitle(L.t("recentExams"), action = L.t("all")) { Nav.tab = TAB_EXAMS }
+                Repo.exams.take(4).forEach { ExamCard(it) }
             }
-        } else LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(12.dp)) {
+        }
+    }
+}
+
+@Composable
+private fun StepCard(n: String, title: String, text: String, done: Boolean, onClick: () -> Unit) {
+    SoftCard(Modifier.padding(vertical = 5.dp), onClick = onClick, pad = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(if (done) Ok else Teal), contentAlignment = Alignment.Center) {
+                Text(if (done) "✓" else n, color = Color.White, fontWeight = FontWeight.ExtraBold)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Bold, color = Ink)
+                Text(text, fontSize = 12.sp, color = Muted)
+            }
+        }
+    }
+}
+
+private fun keyDone(e: Exam) = (1..e.totalQuestions).count { e.qStatus[it] != null || e.key[it].orEmpty().isNotEmpty() }
+
+@Composable
+fun ExamCard(e: Exam, onClick: () -> Unit = { Nav.go(Scr.ExamHome(e.id)) }) {
+    val n = Repo.results(e.id).size
+    val kd = keyDone(e)
+    SoftCard(Modifier.padding(vertical = 5.dp), onClick = onClick, pad = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(SoftTeal), contentAlignment = Alignment.Center) {
+                Text("📝", fontSize = 20.sp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(e.title.ifBlank { e.id }, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+                Text("${e.totalQuestions} ${L.t("questions")} · " + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(e.created)),
+                    fontSize = 12.sp, color = Muted)
+            }
+            if (kd < e.totalQuestions) Pill(L.t("noKey"), Warn) else Pill("$n ${L.t("sheets")}", Ok)
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Exams tab
+@Composable
+fun ExamsScreen() {
+    @Suppress("UNUSED_VARIABLE") val v = Repo.version
+    Scaffold(topBar = {
+        Bar(L.t("exams"), back = false, subtitle = "${Repo.exams.size} ${L.t("exams")}")
+    }) { pad ->
+        LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = NAV_SPACE)) {
+            item { PrimaryButton("＋  " + L.t("newExam"), Modifier.fillMaxWidth().padding(vertical = 6.dp)) { Nav.go(Scr.ExamEdit(null)) } }
+            if (Repo.exams.isEmpty()) item { EmptyState("📝", L.t("noExams"), "") }
+            items(Repo.exams.toList(), key = { it.id }) { ExamCard(it) }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Scan tab: pick an exam
+@Composable
+fun ScanTabScreen() {
+    @Suppress("UNUSED_VARIABLE") val v = Repo.version
+    Scaffold(topBar = { Bar(L.t("tabScan"), back = false, subtitle = L.t("pickExam")) }) { pad ->
+        LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = NAV_SPACE)) {
+            if (Repo.exams.isEmpty()) item {
+                EmptyState("📷", L.t("noExamsScan"), "", action = L.t("newExam")) { Nav.go(Scr.ExamEdit(null)) }
+            }
             items(Repo.exams.toList(), key = { it.id }) { e ->
-                val n = Repo.results(e.id).size
-                Card(
-                    Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { Nav.go(Scr.ExamHome(e.id)) },
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F5F9))
-                ) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(e.title.ifBlank { e.id }, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Spacer(Modifier.height(4.dp))
-                        Text("${e.totalQuestions} ${L.t("questions")} · $n ${L.t("scanned")} · " +
-                                SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(e.created)),
-                            color = Color.DarkGray, fontSize = 13.sp)
-                    }
-                }
+                ExamCard(e) { if (keyDone(e) < e.totalQuestions) Nav.go(Scr.Key(e.id)) else Nav.go(Scr.Scan(e.id, false)) }
             }
         }
     }
@@ -179,7 +264,7 @@ fun ExamEditScreen(id: String?) {
                 Icon(Icons.Default.Add, null); Text(L.t("addSection"))
             }
             Spacer(Modifier.height(12.dp))
-            Button(onClick = { save() }, modifier = Modifier.fillMaxWidth()) { Text(L.t("save")) }
+            PrimaryButton(L.t("save"), Modifier.fillMaxWidth()) { save() }
             Spacer(Modifier.height(40.dp))
         }
     }
@@ -187,8 +272,8 @@ fun ExamEditScreen(id: String?) {
 
 @Composable
 private fun SectionCard(i: Int, s: Section, canDelete: Boolean, onChange: (Section) -> Unit, onDelete: () -> Unit) {
-    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F5F9))) {
-        Column(Modifier.padding(10.dp)) {
+    SoftCard(Modifier.padding(vertical = 6.dp), pad = 12.dp) {
+        Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${L.t("section")} ${i + 1}", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 if (canDelete) IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, L.t("delete"), tint = Bad) }
@@ -196,9 +281,9 @@ private fun SectionCard(i: Int, s: Section, canDelete: Boolean, onChange: (Secti
             OutlinedTextField(s.title, { onChange(s.copy(title = it)) }, label = { Text(L.t("sectionTitle")) },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
             Row(Modifier.padding(vertical = 4.dp)) {
-                FilterChip(s.kind == "mcq", { onChange(s.copy(kind = "mcq")) }, label = { Text(L.t("mcq")) })
+                AppChip(L.t("mcq"), s.kind == "mcq") { onChange(s.copy(kind = "mcq")) }
                 Spacer(Modifier.width(8.dp))
-                FilterChip(s.kind == "tf", { onChange(s.copy(kind = "tf")) }, label = { Text(L.t("tf")) })
+                AppChip(L.t("tf"), s.kind == "tf") { onChange(s.copy(kind = "tf")) }
             }
             Row {
                 NumberField(L.t("nQuestions"), s.count, 1, 300, Modifier.weight(1f)) { onChange(s.copy(count = it)) }
@@ -243,24 +328,25 @@ fun ExamHomeScreen(id: String) {
     val nRes = Repo.results(id).size
     val keyDone = (1..e.totalQuestions).count { e.qStatus[it] != null || e.key[it].orEmpty().isNotEmpty() }
 
-    Scaffold(topBar = { Bar(e.title.ifBlank { e.id }) }) { pad ->
+    Scaffold(topBar = { Bar(e.title.ifBlank { e.id }, subtitle = "ID: ${e.id}") }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8EEF5))) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("${e.totalQuestions} ${L.t("questions")} · $pages ${L.t("pages")} · ${L.t("maxScore")}: ${fmtScore(e.maxScore())}")
-                    Text("${L.t("answerKey")}: $keyDone / ${e.totalQuestions}",
-                        color = if (keyDone == e.totalQuestions) Ok else Warn, fontWeight = FontWeight.Medium)
-                    Text("${L.t("results")}: $nRes", color = Color.DarkGray)
-                    Text("ID: ${e.id}", color = Color.Gray, fontSize = 12.sp)
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatTile("${e.totalQuestions}", L.t("questions"), Teal, "📝", Modifier.weight(1f))
+                StatTile("$nRes", L.t("sheetsGraded"), Amber, "✅", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Pill("$pages ${L.t("pages")}", Teal); Spacer(Modifier.width(6.dp))
+                Pill("${L.t("maxScore")}: ${fmtScore(e.maxScore())}", Info); Spacer(Modifier.width(6.dp))
+                Pill("${L.t("answerKey")} $keyDone/${e.totalQuestions}", if (keyDone == e.totalQuestions) Ok else Warn)
             }
             Spacer(Modifier.height(10.dp))
             MenuButton(L.t("editExam"), Icons.Default.Edit) { Nav.go(Scr.ExamEdit(id)) }
             MenuButton(L.t("answerKey"), Icons.Default.CheckCircle,
-                sub = if (keyDone < e.totalQuestions) L.t("keyMissing") else "") { Nav.go(Scr.Key(id)) }
+                sub = if (keyDone < e.totalQuestions) "⚠ " + L.t("keyMissing") else "") { Nav.go(Scr.Key(id)) }
             MenuButton(L.t("printSheets"), Icons.Default.Share) { askCopies = true }
             MenuButton(L.t("scanSheets"), Icons.Default.PlayArrow,
-                sub = if (keyDone < e.totalQuestions) L.t("keyMissing") else "") { Nav.go(Scr.Scan(id, false)) }
+                sub = if (keyDone < e.totalQuestions) "⚠ " + L.t("keyMissing") else "") { Nav.go(Scr.Scan(id, false)) }
             MenuButton("${L.t("results")} ($nRes)", Icons.Default.List) { Nav.go(Scr.Results(id)) }
             MenuButton(L.t("itemAnalysis"), Icons.Default.Star, enabled = nRes > 0) { Nav.go(Scr.Analysis(id)) }
             MenuButton(L.t("exportExcel"), Icons.Default.Info, enabled = nRes > 0) {
@@ -275,9 +361,9 @@ fun ExamHomeScreen(id: String) {
             TextButton(onClick = { askDelete = true }) {
                 Icon(Icons.Default.Delete, null, tint = Bad); Text(L.t("deleteExam"), color = Bad)
             }
-            if (busy) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
         }
     }
+    BusyOverlay(busy)
 
     if (askCopies) {
         var copies by remember { mutableStateOf("1") }
@@ -338,7 +424,7 @@ fun KeyScreen(id: String) {
     }) { pad ->
         LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(12.dp)) {
             item {
-                Text(L.t("keyHint"), color = Color.DarkGray, fontSize = 13.sp)
+                Text(L.t("keyHint"), color = Muted, fontSize = 13.sp)
                 MenuButton(L.t("scanKey"), Icons.Default.PlayArrow) { save(); Nav.go(Scr.Scan(id, true)) }
                 Spacer(Modifier.height(6.dp))
             }

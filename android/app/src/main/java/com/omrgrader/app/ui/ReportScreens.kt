@@ -84,30 +84,30 @@ fun ResultsScreen(id: String) {
             item {
                 OutlinedTextField(query, { query = it }, label = { Text(L.t("search")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(Modifier.padding(vertical = 6.dp)) {
-                    FilterChip(!byScore, { byScore = false }, label = { Text(L.t("studentId")) })
+                    AppChip(L.t("studentId"), !byScore) { byScore = false }
                     Spacer(Modifier.width(8.dp))
-                    FilterChip(byScore, { byScore = true }, label = { Text(L.t("score")) })
+                    AppChip(L.t("score"), byScore) { byScore = true }
                 }
                 if (rows.isEmpty()) Text(L.t("noResults"), color = Color.Gray, modifier = Modifier.padding(20.dp))
                 else {
                     val m = rows.map { it.second.score }.average()
-                    Text("n = ${rows.size} · ${L.t("mean")} = ${fmt(m, 2)} / ${fmtScore(e.maxScore())}", color = Color.DarkGray)
+                    Text("n = ${rows.size} · ${L.t("mean")} = ${fmt(m, 2)} / ${fmtScore(e.maxScore())}", color = Muted)
                 }
             }
             items(rows, key = { it.first.uid }) { (r, g, s) ->
-                Row(Modifier.fillMaxWidth().clickable { Nav.go(Scr.Review(id, r.uid)) }.padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
+                SoftCard(Modifier.padding(vertical = 5.dp), onClick = { Nav.go(Scr.Review(id, r.uid)) }, pad = 14.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(r.studentId.ifBlank { "?" }, fontWeight = FontWeight.Bold)
-                        Text(s?.name ?: L.t("unknownStudent"), color = if (s == null) Warn else Color.DarkGray, fontSize = 13.sp)
+                        Text(s?.name ?: L.t("unknownStudent"), color = if (s == null) Warn else Muted, fontSize = 13.sp)
                         if (r.needsReview > 0) Text("⚠ ${L.t("needsReview")}: ${r.needsReview}", color = Warn, fontSize = 12.sp)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text("${fmtScore(g.score)} / ${fmtScore(g.max)}", fontWeight = FontWeight.Bold, color = Navy)
-                        Text("${fmt(g.percent, 1)}%", fontSize = 13.sp, color = if (g.percent >= 50) Ok else Bad)
+                        Pill("${fmt(g.percent, 1)}%", if (g.percent >= 50) Ok else Bad)
                     }
                 }
-                HorizontalDivider(color = Color(0xFFEEEEEE))
+                }
             }
         }
     }
@@ -132,8 +132,8 @@ fun AnalysisScreen(id: String) {
         LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(12.dp)) {
             item {
                 if (a.n < 5 || a.k < e.totalQuestions) Text(L.t("needMore"), color = Warn, fontSize = 13.sp)
-                Card(Modifier.fillMaxWidth().padding(vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFE8EEF5))) {
-                    Column(Modifier.padding(12.dp)) {
+                SoftCard(Modifier.padding(vertical = 6.dp), pad = 14.dp) {
+                    Column {
                         StatRow(L.t("students"), a.n.toString(), L.t("itemsAnalysed"), a.k.toString())
                         StatRow(L.t("mean"), "${fmt(a.mean)} / ${fmtScore(a.maxScore)}", "SD", fmt(a.sd))
                         StatRow(L.t("median"), fmt(a.median), "Min–Max", "${fmtScore(a.min)}–${fmtScore(a.max)}")
@@ -144,9 +144,9 @@ fun AnalysisScreen(id: String) {
                 Text("p = ${L.t("difficulty")} · D = ${L.t("discrimination")} · r = corrected point-biserial",
                     fontSize = 11.sp, color = Color.Gray, modifier = Modifier.padding(vertical = 6.dp))
                 Row {
-                    FilterChip(!onlyFlagged, { onlyFlagged = false }, label = { Text(L.t("all")) })
+                    AppChip(L.t("all"), !onlyFlagged) { onlyFlagged = false }
                     Spacer(Modifier.width(8.dp))
-                    FilterChip(onlyFlagged, { onlyFlagged = true }, label = { Text(L.t("flags")) })
+                    AppChip(L.t("flags"), onlyFlagged) { onlyFlagged = true }
                 }
             }
             items(a.items.filter { !onlyFlagged || it.flags.isNotEmpty() }, key = { it.q }) { it2 ->
@@ -160,8 +160,8 @@ fun AnalysisScreen(id: String) {
 @Composable
 private fun StatRow(k1: String, v1: String, k2: String, v2: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text("$k1: ", color = Color.DarkGray); Text(v1, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Text("$k2: ", color = Color.DarkGray); Text(v2, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text("$k1: ", color = Muted); Text(v1, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text("$k2: ", color = Muted); Text(v2, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
     }
 }
 
@@ -175,7 +175,7 @@ private fun Histogram(scores: List<Double>, max: Double) {
         val w = size.width / bins
         for (i in 0 until bins) {
             val h = size.height * counts[i] / top
-            drawRect(if (i < bins / 2) Bad.copy(alpha = 0.6f) else Ok.copy(alpha = 0.7f),
+            drawRect(if (i < bins / 2) Amber else Teal,
                 topLeft = Offset(i * w + 3f, size.height - h), size = Size(w - 6f, h))
         }
     }
@@ -189,9 +189,9 @@ private fun Histogram(scores: List<Double>, max: Double) {
 @Composable
 private fun ItemCard(e: Exam, s: ItemStat, expanded: Boolean, onClick: () -> Unit) {
     val bad = s.flags.any { it == "negative" || it == "poor" }
-    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = if (s.flags.isEmpty()) Color(0xFFF1F8E9) else if (bad) Color(0xFFFFEBEE) else Color(0xFFFFF3E0))) {
-        Column(Modifier.padding(10.dp)) {
+    SoftCard(Modifier.padding(vertical = 5.dp), onClick = onClick, pad = 12.dp,
+        color = if (s.flags.isEmpty()) Color.White else if (bad) Color(0xFFFDECEB) else Color(0xFFFFF6E5)) {
+        Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Q${s.q}", fontWeight = FontWeight.Bold, modifier = Modifier.width(52.dp))
                 Text("p ${fmt(s.p)}", Modifier.weight(1f))
@@ -217,7 +217,7 @@ private fun ItemCard(e: Exam, s: ItemStat, expanded: Boolean, onClick: () -> Uni
                     }
                 }
                 Text("${L.t("blank")} ${fmt(s.blank * 100, 0)}% · ${L.t("multiple")} ${fmt(s.multi * 100, 0)}% · ${L.t("alphaIfDeleted")} ${fmt(s.alphaIfDeleted)}",
-                    fontSize = 12.sp, color = Color.DarkGray)
+                    fontSize = 12.sp, color = Muted)
             }
         }
     }

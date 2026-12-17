@@ -110,7 +110,7 @@ fun ScanScreen(id: String, keyMode: Boolean) {
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(L.t("camPermission"))
                     Spacer(Modifier.height(12.dp))
-                    Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) { Text(L.t("grant")) }
+                    PrimaryButton(L.t("grant")) { launcher.launch(Manifest.permission.CAMERA) }
                 }
             } else CameraScanner(e, keyMode)
         }
@@ -236,7 +236,7 @@ private fun CameraScanner(e: Exam, keyMode: Boolean) {
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(20.dp)) {
             OutlinedButton(onClick = { torch = !torch; camera?.cameraControl?.enableTorch(torch) },
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0x99000000), contentColor = Color.White)) {
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = if (torch) Amber else Color(0x99000000), contentColor = Color.White)) {
                 Icon(Icons.Default.Star, null); Text(" " + L.t("torch"))
             }
         }
@@ -335,8 +335,8 @@ fun ReviewScreen(examId: String, uid: String?) {
     }) { pad ->
         LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(12.dp)) {
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE8EEF5)), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
+                SoftCard(pad = 14.dp) {
+                    Column {
                         Text("${fmtScore(g.score)} / ${fmtScore(g.max)}   (${fmt(g.percent, 1)}%)",
                             fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Navy)
                         Text("${L.t("correct")} ${g.correct} · ${L.t("wrong")} ${g.wrong} · ${L.t("blank")} ${g.blank}")
@@ -357,11 +357,11 @@ fun ReviewScreen(examId: String, uid: String?) {
                         Modifier.fillMaxWidth().heightIn(max = if (bigImage) 900.dp else 260.dp).clickable { bigImage = !bigImage },
                         contentScale = ContentScale.Fit)
                 }
-                Text(L.t("reviewHint"), fontSize = 12.sp, color = Color.DarkGray, modifier = Modifier.padding(vertical = 6.dp))
+                Text(L.t("reviewHint"), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(vertical = 6.dp))
                 Row {
-                    FilterChip(onlyProblems, { onlyProblems = true }, label = { Text(L.t("needsReview")) })
+                    AppChip(L.t("needsReview"), onlyProblems) { onlyProblems = true }
                     Spacer(Modifier.width(8.dp))
-                    FilterChip(!onlyProblems, { onlyProblems = false }, label = { Text(L.t("all")) })
+                    AppChip(L.t("all"), !onlyProblems) { onlyProblems = false }
                 }
             }
             val qs = (1..e.totalQuestions).filter { !onlyProblems || (status[it] ?: "ok") != "ok" || g.perQ[it] == 0 }
@@ -392,26 +392,19 @@ fun ReviewScreen(examId: String, uid: String?) {
             item {
                 Spacer(Modifier.height(12.dp))
                 if (uid == null) {
-                    Button(onClick = { save(true) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
-                        Text(L.t("saveNext"))
-                    }
+                    PrimaryButton(L.t("saveNext"), Modifier.fillMaxWidth()) { save(true) }
                     TextButton(onClick = { Pending.record = null; Nav.replace(Scr.Scan(examId, false)) }, modifier = Modifier.fillMaxWidth()) {
                         Text(L.t("discard"), color = Bad)
                     }
                 } else {
-                    Button(onClick = { save(false) }, modifier = Modifier.fillMaxWidth()) { Text(L.t("save")) }
+                    PrimaryButton(L.t("save"), Modifier.fillMaxWidth()) { save(false) }
                 }
                 Spacer(Modifier.height(40.dp))
             }
         }
     }
-    if (askDelete) {
-        AlertDialog(
-            onDismissRequest = { askDelete = false },
-            title = { Text(L.t("delete")) }, text = { Text(L.t("confirmDelete")) },
-            confirmButton = { TextButton(onClick = { askDelete = false; Repo.deleteRecord(examId, original.uid); Nav.back() }) { Text(L.t("delete"), color = Bad) } },
-            dismissButton = { TextButton(onClick = { askDelete = false }) { Text(L.t("cancel")) } }
-        )
+    if (askDelete) ConfirmDialog(L.t("delete"), L.t("confirmDelete"), L.t("delete"), onDismiss = { askDelete = false }) {
+        Repo.deleteRecord(examId, original.uid); Nav.back()
     }
 }
 
