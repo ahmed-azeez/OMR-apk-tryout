@@ -1,0 +1,9 @@
+__pycache__/
+prototype/out/
+*.pyc
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+*.keystore
