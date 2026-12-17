@@ -11,7 +11,7 @@ import java.util.UUID
 
 /**
  * Offline storage: plain JSON files in the app's private folder.
- *   data/exams.json, data/students.json, data/results/<examId>.json, data/images/*.jpg
+ *   data/exams.json, data/students.json, data/results/<examId>.json, data/images/<uid>.jpg
  * [version] changes after every write so Compose screens recompose.
  */
 object Repo {
