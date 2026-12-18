@@ -11,7 +11,17 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -65,6 +75,7 @@ object Pending {
     var overlay: Bitmap? = null
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppRoot() {
     @Suppress("UNUSED_VARIABLE") val v = Repo.version       // recompose on data / language change
@@ -79,7 +90,8 @@ fun AppRoot() {
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides dir) {
             BackHandler(enabled = Nav.stack.isNotEmpty() || Nav.tab != TAB_HOME) { Nav.back() }
-            Box(Modifier.fillMaxSize().background(Bg)) {
+            // imePadding: the whole page sits above the keyboard, so the focused field scrolls into view
+            Box(Modifier.fillMaxSize().background(Bg).imePadding()) {
                 val target: Any = Nav.stack.lastOrNull() ?: Nav.tab
                 AnimatedContent(target, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "nav") { t ->
                     when (t) {
@@ -97,7 +109,7 @@ fun AppRoot() {
                         else -> HomeScreen()
                     }
                 }
-                if (Nav.stack.isEmpty()) AppBottomBar(Nav.tab, Modifier.align(Alignment.BottomCenter)) { Nav.tab = it }
+                if (Nav.stack.isEmpty() && !WindowInsets.isImeVisible) AppBottomBar(Nav.tab, Modifier.align(Alignment.BottomCenter)) { Nav.tab = it }
             }
         }
     }
@@ -113,23 +125,61 @@ fun Bar(title: String, back: Boolean = true, subtitle: String = "", actions: @Co
 fun MenuButton(text: String, icon: ImageVector, enabled: Boolean = true, sub: String = "", onClick: () -> Unit) =
     ActionCard(text, icon, sub, enabled, onClick = onClick)
 
-/** A row of answer bubbles, always left-to-right like the printed sheet. Selected = filled. */
+/**
+ * A row of answer bubbles, always left-to-right like the printed sheet. Selected = filled.
+ * Bubbles shrink to fit the available width, so 10 options (A-J) always fit on a phone.
+ */
 @Composable
-fun BubbleRow(labels: List<String>, selected: List<Int>, ring: Color = Brand, enabled: Boolean = true, onTap: (Int) -> Unit) {
+fun BubbleRow(labels: List<String>, selected: List<Int>, modifier: Modifier = Modifier, ring: Color = Brand,
+              enabled: Boolean = true, onTap: (Int) -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            labels.forEachIndexed { i, lab ->
-                val on = i in selected
-                Box(
-                    Modifier.size(if (lab.length > 2) 44.dp else 34.dp)
-                        .border(1.5.dp, ring, CircleShape)
-                        .background(if (on) ring else Color.White, CircleShape)
-                        .clickable(enabled = enabled) { onTap(i) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(lab, color = if (on) Color.White else ring, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        BoxWithConstraints(modifier) {
+            val gap = 5.dp
+            val n = labels.size.coerceAtLeast(1)
+            val wide = labels.any { it.length > 2 }
+            val fit = (maxWidth - gap * (n - 1)) / n
+            val size = minOf(if (wide) 46.dp else 36.dp, fit)
+            Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+                labels.forEachIndexed { i, lab ->
+                    val on = i in selected
+                    Box(
+                        Modifier.size(size)
+                            .border(1.5.dp, ring, CircleShape)
+                            .background(if (on) ring else Color.White, CircleShape)
+                            .clickable(enabled = enabled) { onTap(i) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(lab, color = if (on) Color.White else ring, fontWeight = FontWeight.Bold,
+                            fontSize = if (size < 30.dp) 11.sp else 13.sp, maxLines = 1)
+                    }
                 }
             }
+        }
+    }
+}
+
+/**
+ * One question: number, bubbles, and a trailing item (status / key).
+ * Up to 6 options fit on one line; with more (up to 10) the number and trailing item
+ * move to a line above and the bubbles get the full width.
+ */
+@Composable
+fun QuestionLine(q: Int, nOptions: Int, numColor: Color = Ink, trailing: @Composable () -> Unit,
+                 bubbles: @Composable (Modifier) -> Unit) {
+    if (nOptions <= 6) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("$q", Modifier.width(36.dp), fontWeight = FontWeight.Bold, color = numColor)
+            bubbles(Modifier.weight(1f))
+            Spacer(Modifier.width(6.dp))
+            trailing()
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("$q", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = numColor)
+                trailing()
+            }
+            bubbles(Modifier.fillMaxWidth())
         }
     }
 }

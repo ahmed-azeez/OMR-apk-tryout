@@ -163,10 +163,10 @@ private fun CameraScanner(e: Exam, keyMode: Boolean) {
                     expected = qr.second.coerceIn(0, pages.size - 1)
                 }
             }
-            val res: ScanResult = Scanner.scan(gray, pages[expected], wantOverlay = true)
+            val res: ScanResult = Scanner.scan(gray, pages[expected], wantOverlay = false)
             gray.release()
             if (!res.ok) {
-                acc.last = null
+                if (++acc.misses > 6) acc.reset()      // sheet moved away: start the average again
                 main.post {
                     if (res.markersFound > 0) {
                         message = "${L.t("retake")} (${res.markersFound}/${res.markersExpected} ${L.t("markersSeen")})"
@@ -175,17 +175,29 @@ private fun CameraScanner(e: Exam, keyMode: Boolean) {
                 }
                 return
             }
-            // require two consecutive frames that agree, to avoid motion blur
-            val prev = acc.last
-            acc.last = res
-            if (prev == null || prev.answers != res.answers || prev.studentId != res.studentId) {
-                main.post { message = L.t("holdStill"); msgColor = Color(0xFFA5D6A7) }
+            // average the measurements of FRAMES good frames of the same page: reduces
+            // camera noise / blur; restart if the sheet in view changed (big ink difference)
+            acc.misses = 0
+            if (acc.framePage != expected) acc.reset()
+            acc.framePage = expected
+            val prevAvg = if (acc.frames.isEmpty()) null else Scanner.average(acc.frames)
+            if (prevAvg != null && prevAvg.indices.any { kotlin.math.abs(prevAvg[it][0] - res.features[it][0]) > 0.35 }) acc.reset()
+            acc.frames.add(res.features)
+            acc.lastBase?.release()
+            acc.lastBase = res.base; acc.lastCentres = res.centres; acc.lastMarkers = res.markerPts
+            acc.framePage = expected
+            if (acc.frames.size < FRAMES) {
+                val k = acc.frames.size
+                main.post { message = "${L.t("holdStill")}  ${"●".repeat(k)}${"○".repeat(FRAMES - k)}"; msgColor = Color(0xFFA5D6A7) }
                 return
             }
-            acc.last = null
-            acc.answers.putAll(res.answers)
-            acc.status.putAll(res.status)
-            if (expected == 0 || acc.studentId.isEmpty()) { acc.studentId = res.studentId; acc.idOk = res.idOk; acc.overlay = res.overlay }
+            val avg = Scanner.average(acc.frames)
+            val d = Scanner.decide(pages[expected], avg)
+            val overlay = acc.lastBase?.let { Scanner.renderOverlay(it, acc.lastCentres, acc.lastMarkers, d.states) }
+            acc.reset()
+            acc.answers.putAll(d.answers)
+            acc.status.putAll(d.status)
+            if (expected == 0 || acc.studentId.isEmpty()) { acc.studentId = d.studentId; acc.idOk = d.idOk; acc.overlay = overlay }
             acc.pagesDone.add(expected)
             val remaining = pages.indices.firstOrNull { it !in acc.pagesDone }
             if (remaining != null) {
@@ -250,9 +262,20 @@ private fun CameraScanner(e: Exam, keyMode: Boolean) {
     }
 }
 
+private const val FRAMES = 3
+
 private class ScanAcc {
     var page = 0
-    var last: ScanResult? = null
+    var misses = 0
+    var framePage = -1
+    val frames = mutableListOf<Array<DoubleArray>>()
+    var lastBase: org.opencv.core.Mat? = null
+    var lastCentres: Array<DoubleArray> = emptyArray()
+    var lastMarkers: Array<DoubleArray> = emptyArray()
+    fun reset() {
+        frames.clear(); misses = 0
+        lastBase?.release(); lastBase = null
+    }
     val answers = sortedMapOf<Int, List<Int>>()
     val status = sortedMapOf<Int, String>()
     var studentId = ""
@@ -375,17 +398,17 @@ fun ReviewScreen(examId: String, uid: String?) {
                     res == 0 -> Bad
                     else -> Color.Gray
                 }
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("$q", Modifier.width(36.dp), fontWeight = FontWeight.Bold, color = ring)
-                    BubbleRow(e.optionLabels(q), answers[q].orEmpty(), ring = ring) { o ->
+                val keyTxt = e.key[q].orEmpty().joinToString("/") { e.optionLabels(q).getOrElse(it) { "?" } }
+                QuestionLine(q, e.sectionOf(q).nOptions, numColor = ring, trailing = {
+                    Text(if (stq == "review") "⚠" else keyTxt,
+                        color = if (stq == "review") Warn else Color.Gray, fontSize = 12.sp)
+                }) { m ->
+                    BubbleRow(e.optionLabels(q), answers[q].orEmpty(), m, ring = ring) { o ->
                         val cur = answers[q].orEmpty()
                         val nw = if (o in cur) cur - o else (cur + o).sorted()
                         answers[q] = nw
                         status[q] = when (nw.size) { 0 -> "blank"; 1 -> "ok"; else -> "multi" }
                     }
-                    Spacer(Modifier.weight(1f))
-                    val keyTxt = e.key[q].orEmpty().joinToString("/") { e.optionLabels(q).getOrElse(it) { "?" } }
-                    Text(if (stq == "review") "⚠" else keyTxt, color = if (stq == "review") Warn else Color.Gray, fontSize = 12.sp)
                 }
                 HorizontalDivider(color = Color(0xFFEEEEEE))
             }

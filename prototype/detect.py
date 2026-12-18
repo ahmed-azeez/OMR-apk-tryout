@@ -21,6 +21,50 @@ from layout import Page, P, BUBBLE_R, MARKER, ROWS, MARKER_EVERY, ROW0_Y
 WORK = 2000
 
 
+RING_SAMPLES = 32
+_ANG = np.linspace(0, 2 * np.pi, RING_SAMPLES, endpoint=False)
+_COS, _SIN = np.cos(_ANG), np.sin(_ANG)
+INK_T = 0.25          # a pixel is "ink" if it is >= 25 % darker than the paper around it
+STRONG_T = 0.45
+
+
+def _ring_mean(flat, cx, cy, rad):
+    xs = np.clip((cx + rad * _COS).astype(np.int32), 0, flat.shape[1] - 1)
+    ys = np.clip((cy + rad * _SIN).astype(np.int32), 0, flat.shape[0] - 1)
+    return float(flat[ys, xs].mean())
+
+
+def measure_bubble(flat, cx, cy, R, search=3):
+    """Re-centre on the printed ring, then measure ink inside it.
+    returns (ink, strong, fill, ring_contrast, cx, cy)
+      ink    = fraction of interior pixels darker than paper by >= INK_T
+      strong = darkness of the darkest 10 % of the interior (how dark the ink is)
+      fill   = mean darkness of the interior
+    """
+    best, bx, by = -1e9, cx, cy
+    for dy in range(-search, search + 1):
+        for dx in range(-search, search + 1):
+            x, y = cx + dx, cy + dy
+            on = min(_ring_mean(flat, x, y, R * k) for k in (0.94, 1.0, 1.06))
+            off = 0.5 * (_ring_mean(flat, x, y, R * 0.62) + _ring_mean(flat, x, y, R * 1.42))
+            c = off - on - 0.4 * (abs(dx) + abs(dy))      # mild preference for the predicted spot
+            if c > best:
+                best, bx, by = c, x, y
+    if best < 10:            # ring not visible (filled bubble or blur): keep the prediction
+        bx, by = cx, cy
+    r = 0.70 * R
+    x0, x1 = int(np.floor(bx - r)), int(np.ceil(bx + r)) + 1
+    y0, y1 = int(np.floor(by - r)), int(np.ceil(by + r)) + 1
+    x0c, y0c = max(0, x0), max(0, y0)
+    patch = flat[y0c:max(y0c, y1), x0c:max(x0c, x1)].astype(np.float32)
+    if patch.size == 0:
+        return 0.0, 0.0, 0.0, best, bx, by
+    yy, xx = np.mgrid[y0c:y0c + patch.shape[0], x0c:x0c + patch.shape[1]]
+    m = (xx - bx) ** 2 + (yy - by) ** 2 <= r * r
+    dk = 1.0 - patch[m] / 255.0
+    return float((dk >= INK_T).mean()), float(np.percentile(dk, 90)), float(dk.mean()), best, bx, by
+
+
 @dataclass
 class ScanResult:
     ok: bool
@@ -34,6 +78,8 @@ class ScanResult:
     markers_found: int = 0
     markers_expected: int = 0
     qr: str = ""
+    features: object = None
+    keys: list = field(default_factory=list)
     alignment: float = 0.0
     debug: np.ndarray | None = None
 
@@ -190,11 +236,11 @@ def scan(img_bgr: np.ndarray, page: Page, want_debug=False) -> ScanResult:
     bg = cv2.resize(bg, (gray.shape[1], gray.shape[0]), interpolation=cv2.INTER_LINEAR)
     flat = cv2.divide(gray, np.maximum(bg, 1), scale=255)
 
-    # --- 4/5. sample bubbles --------------------------------------------------
+    # --- 4/5. locate + measure bubbles --------------------------------------
     ys_m = [ROW0_Y + r * P for r in page.marker_rows]
     lx = page.lines_x
-    vals, keys_b, centres = [], [], []
-    yy, xx = np.mgrid[-12:13, -12:13]
+    keys_b, centres, feats = [], [], []
+    ring_cs = []
     for bb in page.bubbles:
         li = bb.strip
         k = min(bb.row // MARKER_EVERY, n_bands - 2)
@@ -204,73 +250,91 @@ def scan(img_bgr: np.ndarray, page: Page, want_debug=False) -> ScanResult:
         v = (bb.y - ys_m[k]) / (ys_m[k + 1] - ys_m[k])
         cx, cy = _bilinear(c00, c10, c01, c11, u, v)
         px_per_mm = np.linalg.norm(c01 - c00) / (ys_m[k + 1] - ys_m[k])
-        r = BUBBLE_R * px_per_mm * 0.62
-        x0, y0 = int(round(cx)), int(round(cy))
-        R = int(np.ceil(r)) + 1
-        patch = flat[max(0, y0 - R):y0 + R + 1, max(0, x0 - R):x0 + R + 1].astype(np.float32)
-        if patch.size == 0:
-            vals.append(0.0)
-        else:
-            py, px = np.mgrid[0:patch.shape[0], 0:patch.shape[1]]
-            mask = (px + max(0, x0 - R) - cx) ** 2 + (py + max(0, y0 - R) - cy) ** 2 <= r * r
-            vals.append(1.0 - float(patch[mask].mean()) / 255.0 if mask.any() else 0.0)
+        R = BUBBLE_R * px_per_mm
+        ink, strong, fill, rc, bx, by = measure_bubble(flat, cx, cy, R)
         keys_b.append((bb.kind, bb.key, bb.opt))
-        centres.append((cx, cy, r))
-    vals = np.array(vals)
+        centres.append((bx, by, R))
+        feats.append((ink, strong, fill))
+        ring_cs.append(rc)
+    feats = np.array(feats)
+    res.features = feats
+    res.keys = keys_b
 
-    # --- 6. decide -----------------------------------------------------------
-    v8 = np.clip(vals * 255, 0, 255).astype(np.uint8).reshape(-1, 1)
-    t_otsu, _ = cv2.threshold(v8, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    T = float(np.clip(t_otsu / 255.0, 0.30, 0.55))
-    if vals.max() < 0.30:
-        T = 0.40
-    # typical darkness of a real fill on THIS sheet (pen vs pencil, lighting)
-    F = float(np.median(vals[vals >= T])) if (vals >= T).any() else 0.7
-    T = max(T, 0.5 * F)
-    lo, hi = 0.33 * F, 0.68 * F          # anything here needs a human look
-    # alignment check: on empty bubbles the printed ring must sit where we
-    # think it is (ring darker than both centre and surrounding paper)
-    ring_ok, n_empty = 0, 0
-    ang = np.linspace(0, 2 * np.pi, 24, endpoint=False)
-    for (cx, cy, r), v in zip(centres, vals):
-        if v > lo:
-            continue
-        R0 = r / 0.62
-        def ring(k):
-            xs = np.clip((cx + k * R0 * np.cos(ang)).astype(int), 0, flat.shape[1] - 1)
-            ys = np.clip((cy + k * R0 * np.sin(ang)).astype(int), 0, flat.shape[0] - 1)
-            return flat[ys, xs].astype(np.float32).mean()
-        on = min(ring(0.95), ring(1.0), ring(1.05))
-        off = (ring(0.6) + ring(1.45)) / 2
-        n_empty += 1
-        ring_ok += (off - on) > 12
-    res.alignment = ring_ok / max(n_empty, 1)
-    if n_empty >= 10 and res.alignment < 0.8:
-        res.message = f"retake: alignment {res.alignment:.0%}"
-        return res
-    res.threshold = T
-    res.darkness = dict(zip(keys_b, vals.round(3).tolist()))
+    # alignment check: unmarked bubbles must show their printed ring
+    empty = feats[:, 0] < 0.03
+    if empty.sum() >= 10:
+        res.alignment = float((np.array(ring_cs)[empty] > 12).mean())
+        if res.alignment < 0.75:
+            res.message = f"retake: alignment {res.alignment:.0%}"
+            return res
+    decide(res, keys_b, feats)
+    res.ok = True
+    if want_debug:
+        dbg = img.copy()
+        for (x, y) in img_pts:
+            cv2.drawMarker(dbg, (int(x), int(y)), (255, 0, 0), cv2.MARKER_CROSS, 18, 2)
+        for (cx, cy, r), (kind, key, opt), f in zip(centres, keys_b, feats):
+            stt = res.states[(kind, key, opt)]
+            on = stt == "mark"
+            col = (0, 160, 255) if stt == "unsure" else ((0, 200, 0) if on else (0, 0, 255))
+            cv2.circle(dbg, (int(cx), int(cy)), int(r), col, 2 if on else 1)
+        res.debug = dbg
+    return res
 
-    groups: dict = {}
-    for (kind, key, opt), v in zip(keys_b, vals):
-        groups.setdefault((kind, key), []).append((opt, v))
+
+MARK_INK = 0.10       # >= 10 % of the interior inked  -> a mark (tick, dot, cross, fill ...)
+UNSURE_INK = 0.04     # 4-10 % -> a human should look
+ERASED_REL = 0.40     # ink much fainter than this student's own marks -> erased, ignore
+FAINT_REL = 0.62      # 0.40-0.62 of the student's mark darkness -> unsure
+DOMINANT = 0.45       # a clear fill/heavy mark ...
+STRAY = 0.30          # ... next to marks covering < 30 % of the interior -> prefer the clear one, but flag
+
+
+def bubble_state(f, ref):
+    """'empty' | 'erased' | 'unsure' | 'mark'  from (ink, p90 darkness, mean)."""
+    ink, p90 = f[0], f[1]
+    if ink < UNSURE_INK:
+        return "empty"
+    rel = p90 / ref
+    if rel < ERASED_REL:
+        # faint smudge: ignore if small, but a large faint area could be a light real mark -> ask
+        return "erased" if ink < MARK_INK else "unsure"
+    if ink >= MARK_INK and rel >= FAINT_REL:
+        return "mark"
+    return "unsure"
+
+
+def decide(res, keys_b, feats):
+    """Turn per-bubble ink measurements into answers + statuses."""
+    marks_p90 = [f[1] for f in feats if f[0] >= MARK_INK]
+    ref = float(np.median(marks_p90)) if marks_p90 else 0.6
+    res.ref = ref
+    groups = {}
+    for (kind, key, opt), f in zip(keys_b, feats):
+        groups.setdefault((kind, key), []).append((opt, f, bubble_state(f, ref)))
+    res.darkness = {k: round(float(f[0]), 3) for k, f in zip(keys_b, feats)}
+    res.states = {k: bubble_state(f, ref) for k, f in zip(keys_b, feats)}
     id_digits = {}
     for (kind, key), lst in groups.items():
-        marked = [o for o, v in lst if v >= T]
-        unsure = [o for o, v in lst if lo < v < hi]
-        if unsure:
-            st = "review"
-        elif len(marked) == 0:
-            st = "blank"
-        elif len(marked) > 1:
-            st = "multi"
+        marked = [(o, f) for o, f, s in lst if s == "mark"]
+        unsure = [o for o, f, s in lst if s == "unsure"]
+        ans = sorted(o for o, _ in marked)
+        if len(marked) == 0:
+            st = "review" if unsure else "blank"
+        elif len(marked) == 1:
+            st = "review" if unsure else "ok"
         else:
-            st = "ok"
+            top = max(marked, key=lambda t: t[1][0])
+            others = [f[0] for o, f in marked if o != top[0]]
+            if top[1][0] >= DOMINANT and max(others) < STRAY and max(others) < 0.5 * top[1][0]:
+                ans, st = [top[0]], "review"      # one clear answer + small extra mark: keep the clear one, ask
+            else:
+                st = "multi"
         if kind == "q":
-            res.answers[key] = marked
+            res.answers[key] = ans
             res.status[key] = st
         else:
-            id_digits[key] = (marked, st)
+            id_digits[key] = (ans, st)
     if id_digits:
         digits, sts = [], []
         for pos in sorted(id_digits):
@@ -279,14 +343,4 @@ def scan(img_bgr: np.ndarray, page: Page, want_debug=False) -> ScanResult:
             sts.append(st)
         res.student_id = "".join(digits)
         res.id_status = "ok" if all(x == "ok" for x in sts) else "review"
-
     res.ok = True
-    if want_debug:
-        dbg = img.copy()
-        for (x, y) in img_pts:
-            cv2.drawMarker(dbg, (int(x), int(y)), (255, 0, 0), cv2.MARKER_CROSS, 18, 2)
-        for (cx, cy, r), (kind, key, opt), v in zip(centres, keys_b, vals):
-            col = (0, 200, 0) if v >= T else (0, 0, 255)
-            cv2.circle(dbg, (int(cx), int(cy)), int(r / 0.62), col, 2 if v >= T else 1)
-        res.debug = dbg
-    return res

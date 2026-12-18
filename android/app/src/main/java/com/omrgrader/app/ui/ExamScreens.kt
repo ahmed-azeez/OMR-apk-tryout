@@ -430,20 +430,19 @@ fun KeyScreen(id: String) {
             }
             items((1..e.totalQuestions).toList(), key = { it }) { q ->
                 val status = st[q]
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("$q", Modifier.width(36.dp), fontWeight = FontWeight.Bold)
-                    BubbleRow(e.optionLabels(q), key[q].orEmpty(), enabled = status == null,
-                        ring = if (status == null) Navy else Color.LightGray) { o ->
-                        val cur = key[q].orEmpty()
-                        key[q] = if (o in cur) cur - o else (cur + o).sorted()
-                    }
-                    Spacer(Modifier.weight(1f))
+                QuestionLine(q, e.sectionOf(q).nOptions, trailing = {
                     TextButton(onClick = {
                         st[q] = when (status) { null -> "bonus"; "bonus" -> "cancel"; else -> "" }
                         if (st[q] == "") st.remove(q)
                     }) {
                         Text(when (status) { "bonus" -> L.t("bonus"); "cancel" -> L.t("cancelled"); else -> L.t("normal") },
                             fontSize = 12.sp, color = if (status == null) Color.Gray else Warn)
+                    }
+                }) { m ->
+                    BubbleRow(e.optionLabels(q), key[q].orEmpty(), m, enabled = status == null,
+                        ring = if (status == null) Navy else Color.LightGray) { o ->
+                        val cur = key[q].orEmpty()
+                        key[q] = if (o in cur) cur - o else (cur + o).sorted()
                     }
                 }
                 HorizontalDivider(color = Color(0xFFEEEEEE))

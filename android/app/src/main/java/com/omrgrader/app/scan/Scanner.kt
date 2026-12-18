@@ -38,6 +38,21 @@ class ScanResult(
     val markersFound: Int = 0,
     val markersExpected: Int = 0,
     val overlay: Bitmap? = null,
+    /** per bubble (page.bubbles order): [ink fraction, p90 darkness, mean darkness] */
+    val features: Array<DoubleArray> = emptyArray(),
+    /** per bubble: refined centre x, y and radius in [base] pixel coordinates */
+    val centres: Array<DoubleArray> = emptyArray(),
+    /** downscaled grayscale frame used to draw the overlay (caller releases) */
+    val base: Mat? = null,
+    val markerPts: Array<DoubleArray> = emptyArray(),
+)
+
+class Decision(
+    val answers: Map<Int, List<Int>>,
+    val status: Map<Int, String>,
+    val studentId: String,
+    val idOk: Boolean,
+    val states: List<String>,     // per bubble: empty | erased | unsure | mark
 )
 
 /**
@@ -219,12 +234,13 @@ object Scanner {
         flat.release()
         fun at(x: Int, y: Int): Int = px[y.coerceIn(0, H - 1) * W + x.coerceIn(0, W - 1)].toInt() and 0xFF
 
-        // ---- sample bubbles ---------------------------------------------------------
+        // ---- locate + measure bubbles -------------------------------------------------
         val ysM = Geo.markerRows.map { Geo.rowY(it) }
         val lx = page.linesX
         val n = page.bubbles.size
-        val vals = DoubleArray(n)
-        val cx = DoubleArray(n); val cy = DoubleArray(n); val cr = DoubleArray(n)
+        val feats = Array(n) { DoubleArray(3) }
+        val cents = Array(n) { DoubleArray(3) }
+        val ringC = DoubleArray(n)
         page.bubbles.forEachIndexed { i, bb ->
             val li = bb.strip
             val k = min(bb.row / Geo.MARKER_EVERY, nBands - 2)
@@ -235,91 +251,150 @@ object Scanner {
             val x = (1 - u) * (1 - v) * c00[0] + u * (1 - v) * c10[0] + (1 - u) * v * c01[0] + u * v * c11[0]
             val y = (1 - u) * (1 - v) * c00[1] + u * (1 - v) * c10[1] + (1 - u) * v * c01[1] + u * v * c11[1]
             val pxPerMm = hypot(c01[0] - c00[0], c01[1] - c00[1]) / (ysM[k + 1] - ysM[k])
-            val r = Geo.BUBBLE_R * pxPerMm * 0.62
-            val R = ceil(r).toInt() + 1
-            val x0 = x.roundToInt(); val y0 = y.roundToInt()
-            var sum = 0.0; var cnt = 0
-            for (dy in -R..R) for (dx in -R..R) {
-                val xx = x0 + dx; val yy = y0 + dy
-                if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue
-                if ((xx - x) * (xx - x) + (yy - y) * (yy - y) <= r * r) { sum += at(xx, yy); cnt++ }
-            }
-            vals[i] = if (cnt > 0) 1.0 - sum / cnt / 255.0 else 0.0
-            cx[i] = x; cy[i] = y; cr[i] = r
+            val R = Geo.BUBBLE_R * pxPerMm
+            val m = measure(px, W, H, x, y, R)
+            feats[i][0] = m[0]; feats[i][1] = m[1]; feats[i][2] = m[2]
+            ringC[i] = m[3]; cents[i][0] = m[4]; cents[i][1] = m[5]; cents[i][2] = R
         }
 
-        // ---- decide ------------------------------------------------------------------
-        var T = (otsu(vals) / 255.0).coerceIn(0.30, 0.55)
-        if ((vals.maxOrNull() ?: 0.0) < 0.30) T = 0.40
-        val marks = vals.filter { it >= T }.sorted()
-        val F = if (marks.isNotEmpty()) marks[marks.size / 2] else 0.7
-        T = max(T, 0.5 * F)
-        val lo = 0.33 * F; val hi = 0.68 * F
-
-        // alignment check on empty bubbles
-        var ringOk = 0; var nEmpty = 0
-        for (i in 0 until n) {
-            if (vals[i] > lo) continue
-            val R0 = cr[i] / 0.62
-            fun ring(kk: Double): Double {
-                var s = 0.0
-                for (a in 0 until 24) {
-                    val ang = a * 2 * Math.PI / 24
-                    s += at((cx[i] + kk * R0 * cos(ang)).toInt(), (cy[i] + kk * R0 * sin(ang)).toInt())
-                }
-                return s / 24
-            }
-            val on = minOf(ring(0.95), ring(1.0), ring(1.05))
-            val off = (ring(0.6) + ring(1.45)) / 2
-            nEmpty++
-            if (off - on > 12) ringOk++
-        }
-        val alignment = ringOk.toDouble() / max(nEmpty, 1)
-        if (nEmpty >= 10 && alignment < 0.8)
+        // alignment check: unmarked bubbles must show their printed ring
+        var nEmpty = 0; var ringOk = 0
+        for (i in 0 until n) if (feats[i][0] < 0.03) { nEmpty++; if (ringC[i] > 12) ringOk++ }
+        if (nEmpty >= 10 && ringOk.toDouble() / nEmpty < 0.75)
             return ScanResult(false, "retake", markersFound = nFound, markersExpected = ref.size)
 
-        val groups = LinkedHashMap<Pair<Char, Int>, MutableList<Pair<Int, Double>>>()
-        page.bubbles.forEachIndexed { i, bb -> groups.getOrPut(bb.kind to bb.key) { mutableListOf() }.add(bb.opt to vals[i]) }
+        val d = decide(page, feats)
+        // small base image for the overlay (drawn once the caller has the final decision)
+        val sc = 1200.0 / max(gray.cols(), gray.rows())
+        val base = Mat()
+        Imgproc.resize(gray, base, Size(gray.cols() * sc, gray.rows() * sc), 0.0, 0.0, Imgproc.INTER_AREA)
+        val scaledC = Array(n) { doubleArrayOf(cents[it][0] * sc, cents[it][1] * sc, cents[it][2] * sc) }
+        val scaledM = Array(pts.size) { doubleArrayOf(pts[it][0] * sc, pts[it][1] * sc) }
+        val overlay = if (wantOverlay) renderOverlay(base, scaledC, scaledM, d.states) else null
+        return ScanResult(true, "", d.answers, d.status, d.studentId, d.idOk, nFound, ref.size, overlay,
+            feats, scaledC, base, scaledM)
+    }
+
+    // ------------------------------------------------------------------ bubble measurement
+    private const val INK_T = 0.25          // pixel >= 25 % darker than the surrounding paper = ink
+    private const val N_RING = 32
+    private val COS = DoubleArray(N_RING) { cos(it * 2 * Math.PI / N_RING) }
+    private val SIN = DoubleArray(N_RING) { sin(it * 2 * Math.PI / N_RING) }
+
+    private fun ringMean(px: ByteArray, W: Int, H: Int, cx: Double, cy: Double, rad: Double): Double {
+        var s = 0
+        for (a in 0 until N_RING) {
+            val x = (cx + rad * COS[a]).toInt().coerceIn(0, W - 1)
+            val y = (cy + rad * SIN[a]).toInt().coerceIn(0, H - 1)
+            s += px[y * W + x].toInt() and 0xFF
+        }
+        return s.toDouble() / N_RING
+    }
+
+    /**
+     * Re-centre on the printed ring (search +-3 px), then measure the ink inside it.
+     * returns [ink fraction, p90 darkness, mean darkness, ring contrast, cx, cy]
+     */
+    private fun measure(px: ByteArray, W: Int, H: Int, cx0: Double, cy0: Double, R: Double): DoubleArray {
+        var best = -1e9; var bx = cx0; var by = cy0
+        for (dy in -3..3) for (dx in -3..3) {
+            val x = cx0 + dx; val y = cy0 + dy
+            val on = minOf(ringMean(px, W, H, x, y, R * 0.94), ringMean(px, W, H, x, y, R), ringMean(px, W, H, x, y, R * 1.06))
+            val off = 0.5 * (ringMean(px, W, H, x, y, R * 0.62) + ringMean(px, W, H, x, y, R * 1.42))
+            val c = off - on - 0.4 * (abs(dx) + abs(dy))
+            if (c > best) { best = c; bx = x; by = y }
+        }
+        if (best < 10) { bx = cx0; by = cy0 }
+        val r = 0.70 * R
+        val x0 = max(0, kotlin.math.floor(bx - r).toInt()); val x1 = min(W - 1, ceil(bx + r).toInt())
+        val y0 = max(0, kotlin.math.floor(by - r).toInt()); val y1 = min(H - 1, ceil(by + r).toInt())
+        val vals = ArrayList<Double>((x1 - x0 + 1) * (y1 - y0 + 1))
+        for (y in y0..y1) for (x in x0..x1) {
+            val ddx = x - bx; val ddy = y - by
+            if (ddx * ddx + ddy * ddy <= r * r) vals.add(1.0 - (px[y * W + x].toInt() and 0xFF) / 255.0)
+        }
+        if (vals.isEmpty()) return doubleArrayOf(0.0, 0.0, 0.0, best, bx, by)
+        var ink = 0; var sum = 0.0
+        for (v in vals) { if (v >= INK_T) ink++; sum += v }
+        vals.sort()
+        val p90 = vals[min(vals.size - 1, (0.9 * vals.size).toInt())]
+        return doubleArrayOf(ink.toDouble() / vals.size, p90, sum / vals.size, best, bx, by)
+    }
+
+    // ------------------------------------------------------------------ decision rules (see docs/SHEET_SPEC.md)
+    private const val MARK_INK = 0.10      // >= 10 % of the interior inked -> a mark (tick, dot, cross, fill ...)
+    private const val UNSURE_INK = 0.04    // 4-10 % -> ask
+    private const val ERASED_REL = 0.40    // much fainter than this student's own marks -> erasure
+    private const val FAINT_REL = 0.62     // 0.40-0.62 of the student's mark darkness -> ask
+    private const val DOMINANT = 0.45
+    private const val STRAY = 0.30
+
+    private fun state(f: DoubleArray, ref: Double): String {
+        val ink = f[0]
+        if (ink < UNSURE_INK) return "empty"
+        val rel = f[1] / ref
+        if (rel < ERASED_REL) return if (ink < MARK_INK) "erased" else "unsure"
+        if (ink >= MARK_INK && rel >= FAINT_REL) return "mark"
+        return "unsure"
+    }
+
+    fun decide(page: SheetPage, feats: Array<DoubleArray>): Decision {
+        val marksP90 = feats.filter { it[0] >= MARK_INK }.map { it[1] }.sorted()
+        val ref = if (marksP90.isNotEmpty()) marksP90[marksP90.size / 2] else 0.6
+        val states = feats.map { state(it, ref) }
+        val groups = LinkedHashMap<Pair<Char, Int>, MutableList<Int>>()   // -> bubble indices
+        page.bubbles.forEachIndexed { i, bb -> groups.getOrPut(bb.kind to bb.key) { mutableListOf() }.add(i) }
         val answers = sortedMapOf<Int, List<Int>>()
         val status = sortedMapOf<Int, String>()
         val idDigits = sortedMapOf<Int, Pair<List<Int>, String>>()
-        for ((key, lst) in groups) {
-            val marked = lst.filter { it.second >= T }.map { it.first }
-            val unsure = lst.any { it.second > lo && it.second < hi }
-            val st = when {
-                unsure -> "review"
-                marked.isEmpty() -> "blank"
-                marked.size > 1 -> "multi"
-                else -> "ok"
+        for ((key, idxs) in groups) {
+            val marked = idxs.filter { states[it] == "mark" }
+            val unsure = idxs.any { states[it] == "unsure" }
+            var ans = marked.map { page.bubbles[it].opt }.sorted()
+            val st: String = when {
+                marked.isEmpty() -> if (unsure) "review" else "blank"
+                marked.size == 1 -> if (unsure) "review" else "ok"
+                else -> {
+                    val top = marked.maxBy { feats[it][0] }
+                    val others = marked.filter { it != top }.map { feats[it][0] }
+                    val mo = others.max()
+                    if (feats[top][0] >= DOMINANT && mo < STRAY && mo < 0.5 * feats[top][0]) {
+                        ans = listOf(page.bubbles[top].opt); "review"     // clear answer + small extra mark: keep, ask
+                    } else "multi"
+                }
             }
-            if (key.first == 'q') { answers[key.second] = marked; status[key.second] = st }
-            else idDigits[key.second] = marked to st
+            if (key.first == 'q') { answers[key.second] = ans; status[key.second] = st }
+            else idDigits[key.second] = ans to st
         }
         val sid = idDigits.values.joinToString("") { (mk, _) -> if (mk.size == 1) mk[0].toString() else "?" }
         val idOk = idDigits.values.all { it.second == "ok" }
+        return Decision(answers, status, sid, idOk, states)
+    }
 
-        var overlay: Bitmap? = null
-        if (wantOverlay) {
-            val rgba = Mat()
-            Imgproc.cvtColor(gray, rgba, Imgproc.COLOR_GRAY2RGBA)
-            for (p in pts) Imgproc.drawMarker(rgba, Point(p[0], p[1]), Scalar(30.0, 90.0, 255.0, 255.0), Imgproc.MARKER_CROSS, 18, 3)
-            for (i in 0 until n) {
-                val on = vals[i] >= T
-                val col = when {
-                    vals[i] > lo && vals[i] < hi -> Scalar(255.0, 160.0, 0.0, 255.0)
-                    on -> Scalar(0.0, 190.0, 0.0, 255.0)
-                    else -> Scalar(220.0, 60.0, 60.0, 255.0)
-                }
-                Imgproc.circle(rgba, Point(cx[i], cy[i]), (cr[i] / 0.62).toInt(), col, if (on) 3 else 1)
+    /** Average the measurements of several frames of the same page. */
+    fun average(frames: List<Array<DoubleArray>>): Array<DoubleArray> {
+        val n = frames[0].size
+        return Array(n) { i -> DoubleArray(3) { j -> frames.sumOf { it[i][j] } / frames.size } }
+    }
+
+    fun renderOverlay(base: Mat, centres: Array<DoubleArray>, markers: Array<DoubleArray>, states: List<String>): Bitmap {
+        val rgba = Mat()
+        Imgproc.cvtColor(base, rgba, Imgproc.COLOR_GRAY2RGBA)
+        for (p in markers) Imgproc.drawMarker(rgba, Point(p[0], p[1]), Scalar(38.0, 64.0, 122.0, 255.0), Imgproc.MARKER_CROSS, 12, 2)
+        for (i in centres.indices) {
+            val c = centres[i]
+            val (col, th) = when (states[i]) {
+                "mark" -> Scalar(0.0, 170.0, 80.0, 255.0) to 3
+                "unsure" -> Scalar(255.0, 150.0, 0.0, 255.0) to 3
+                "erased" -> Scalar(150.0, 150.0, 150.0, 255.0) to 1
+                else -> Scalar(220.0, 70.0, 70.0, 255.0) to 1
             }
-            val sc = 1200.0 / max(rgba.cols(), rgba.rows())
-            val small2 = Mat()
-            Imgproc.resize(rgba, small2, Size(rgba.cols() * sc, rgba.rows() * sc), 0.0, 0.0, Imgproc.INTER_AREA)
-            overlay = Bitmap.createBitmap(small2.cols(), small2.rows(), Bitmap.Config.ARGB_8888)
-            Utils.matToBitmap(small2, overlay)
-            rgba.release(); small2.release()
+            Imgproc.circle(rgba, Point(c[0], c[1]), c[2].roundToInt(), col, th)
         }
-        return ScanResult(true, "", answers, status, sid, idOk, nFound, ref.size, overlay)
+        val bmp = Bitmap.createBitmap(rgba.cols(), rgba.rows(), Bitmap.Config.ARGB_8888)
+        Utils.matToBitmap(rgba, bmp)
+        rgba.release()
+        return bmp
     }
 
     /** Otsu threshold (0..255) on values in 0..1 */
