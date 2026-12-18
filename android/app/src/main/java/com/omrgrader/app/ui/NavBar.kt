@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -84,7 +85,7 @@ const val TAB_MORE = 4
 private val BAR_H = 64.dp
 private val BAR_SIDE = 16.dp          // gap between the floating bar and the screen edges
 private val BAR_BOTTOM = 12.dp        // gap above the system navigation bar
-private val PILL_H = 46.dp
+private val PILL_H = 50.dp          // pill stays 7dp inside the 64dp capsule
 private val Idle = Color.White.copy(alpha = 0.62f)
 
 private fun tabCenter(w: Float, p: Float, rtl: Boolean): Float {
@@ -109,6 +110,7 @@ fun AppBottomBar(selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -
         BoxWithConstraints(
             Modifier.fillMaxWidth().height(BAR_H)
                 .shadow(18.dp, RoundedCornerShape(BAR_H / 2), ambientColor = BrandDark, spotColor = BrandDark)
+                .clip(RoundedCornerShape(BAR_H / 2))          // nothing may draw outside the capsule
         ) {
             Canvas(Modifier.fillMaxWidth().height(BAR_H)) {
                 val w = size.width; val h = size.height
@@ -121,18 +123,16 @@ fun AppBottomBar(selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -
                 val tabW = w / 5f
                 val cx = tabCenter(w, pos.value, rtl)
                 val baseW = tabW - 10.dp.toPx()
-                val pw = baseW * (1f + 0.45f * t)
-                val ph = PILL_H.toPx() * (1f - 0.12f * t)
+                val pw = baseW * (1f + 0.35f * t)
+                val ph = PILL_H.toPx() * (1f - 0.10f * t)
                 val dir = if ((v > 0) xor rtl) 1f else -1f
-                val lean = dir * t * 6.dp.toPx()
+                val lean = dir * t * 4.dp.toPx()
                 drawRoundRect(
                     Brush.verticalGradient(listOf(Color(0xFFFF9474), Accent)),
                     topLeft = Offset(cx - pw / 2 + lean, (h - ph) / 2),
                     size = Size(pw, ph),
                     cornerRadius = CornerRadius(ph / 2, ph / 2)
                 )
-                // soft glow under the pill
-                drawCircle(Accent.copy(alpha = 0.18f * (1f - t)), radius = ph * 0.75f, center = Offset(cx, h / 2))
             }
             Row(Modifier.fillMaxWidth().height(BAR_H)) {
                 TABS.forEachIndexed { i, tab ->
@@ -143,19 +143,21 @@ fun AppBottomBar(selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -
                             .clickable(remember { MutableInteractionSource() }, indication = null) { if (!sel) onSelect(i) },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
                     ) {
-                        // closeness of the moving pill to this tab: 1 = on it, 0 = far
+                        // near = 1 when the pill is on this tab. Unselected icons sit in the centre;
+                        // as the pill arrives the icon rises 7dp and the label fades in below it,
+                        // so icon + label (36dp) stay centred inside the 50dp pill.
                         Icon(if (sel) tab.filled else tab.outline, tab.label, tint = tint,
                             modifier = Modifier.size(22.dp).graphicsLayer {
                                 val near = (1f - abs(pos.value - i)).coerceIn(0f, 1f)
-                                translationY = -near * 5.dp.toPx()
-                                scaleX = 1f + 0.08f * near; scaleY = scaleX
+                                translationY = (1f - near) * 7.dp.toPx()
                             })
-                        Text(tab.label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                            modifier = Modifier.graphicsLayer {
-                                val near = (1f - abs(pos.value - i) * 1.6f).coerceIn(0f, 1f)
-                                alpha = near
-                                translationY = (1f - near) * 6.dp.toPx()
-                            })
+                        Box(Modifier.height(14.dp), contentAlignment = Alignment.Center) {
+                            Text(tab.label, color = Color.White, fontSize = 10.sp, lineHeight = 11.sp,
+                                fontWeight = FontWeight.Bold, maxLines = 1,
+                                modifier = Modifier.graphicsLayer {
+                                    alpha = (1f - abs(pos.value - i) * 1.8f).coerceIn(0f, 1f)
+                                })
+                        }
                     }
                 }
             }
