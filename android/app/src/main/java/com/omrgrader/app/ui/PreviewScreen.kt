@@ -12,6 +12,7 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -113,6 +114,7 @@ fun SheetPreviewScreen(id: String, path: String, copies: Int) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ZoomablePage(bmp: Bitmap) {
     var scale by remember { mutableFloatStateOf(1f) }
