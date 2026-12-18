@@ -56,6 +56,7 @@ sealed class Scr {
     data class Review(val id: String, val uid: String?) : Scr()   // uid == null -> pending scan
     data class Results(val id: String) : Scr()
     data class Analysis(val id: String) : Scr()
+    data class SheetPreview(val id: String, val path: String, val copies: Int) : Scr()
 }
 
 object Nav {
@@ -102,6 +103,7 @@ fun AppRoot() {
                         is Scr.Review -> ReviewScreen(t.id, t.uid)
                         is Scr.Results -> ResultsScreen(t.id)
                         is Scr.Analysis -> AnalysisScreen(t.id)
+                        is Scr.SheetPreview -> SheetPreviewScreen(t.id, t.path, t.copies)
                         TAB_EXAMS -> ExamsScreen()
                         TAB_SCAN -> ScanTabScreen()
                         TAB_STUDENTS -> StudentsScreen()

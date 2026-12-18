@@ -5,6 +5,8 @@ package com.omrgrader.app.ui
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -378,11 +380,12 @@ fun ExamHomeScreen(id: String) {
                 TextButton(onClick = {
                     askCopies = false; busy = true
                     scope.launch {
+                        val n = (copies.toIntOrNull() ?: 1).coerceIn(1, 500)
                         val f = withContext(Dispatchers.IO) {
-                            SheetPdf.write(e, copies.toIntOrNull() ?: 1, File(ctx.cacheDir, "sheets_${e.id}.pdf"))
+                            SheetPdf.write(e, n, File(ctx.cacheDir, "sheets_${e.id}.pdf"))
                         }
                         busy = false
-                        Exports.open(ctx, f, "application/pdf")
+                        Nav.go(Scr.SheetPreview(e.id, f.path, n))
                     }
                 }) { Text(L.t("ok")) }
             },
@@ -409,6 +412,10 @@ fun KeyScreen(id: String) {
     val key = remember(Repo.version) { mutableStateMapOf<Int, List<Int>>().apply { putAll(e.key) } }
     val st = remember(Repo.version) { mutableStateMapOf<Int, String>().apply { putAll(e.qStatus) } }
 
+    var askIncomplete by remember { mutableStateOf(false) }
+    val done = (1..e.totalQuestions).count { st[it] != null || key[it].orEmpty().isNotEmpty() }
+    val missing = e.totalQuestions - done
+
     fun save() {
         e.key = key.filterValues { it.isNotEmpty() }.toMutableMap()
         e.qStatus = st.toMutableMap()
@@ -416,16 +423,38 @@ fun KeyScreen(id: String) {
         Toast.makeText(ctx, L.t("keySaved"), Toast.LENGTH_SHORT).show()
         Nav.back()
     }
+    fun confirmSave() { if (missing > 0) askIncomplete = true else save() }
 
-    Scaffold(topBar = {
-        Bar(L.t("answerKey")) {
-            IconButton(onClick = { save() }) { Icon(Icons.Default.Check, L.t("save")) }
+    Scaffold(
+        topBar = {
+            Bar(L.t("answerKey"), subtitle = "$done / ${e.totalQuestions} ${L.t("keyProgress")}") {
+                IconButton(onClick = { confirmSave() }) { Icon(Icons.Default.Check, L.t("save"), tint = Color.White) }
+            }
+        },
+        bottomBar = {
+            // clear, always-visible confirm button with progress
+            Column(Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("$done / ${e.totalQuestions}", fontWeight = FontWeight.Bold, color = if (missing == 0) Ok else Warn)
+                    Spacer(Modifier.width(8.dp))
+                    LinearProgressIndicator(
+                        progress = { if (e.totalQuestions == 0) 0f else done.toFloat() / e.totalQuestions },
+                        modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)),
+                        color = if (missing == 0) Ok else Accent, trackColor = Line
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                PrimaryButton("✓  " + L.t("saveKey"), Modifier.fillMaxWidth(), color = if (missing == 0) Ok else Accent) { confirmSave() }
+            }
         }
-    }) { pad ->
+    ) { pad ->
         LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(12.dp)) {
             item {
                 Text(L.t("keyHint"), color = Muted, fontSize = 13.sp)
-                MenuButton(L.t("scanKey"), Icons.Default.PlayArrow) { save(); Nav.go(Scr.Scan(id, true)) }
+                MenuButton(L.t("scanKey"), Icons.Default.PlayArrow) {
+                    e.key = key.filterValues { it.isNotEmpty() }.toMutableMap(); e.qStatus = st.toMutableMap()
+                    Repo.saveExam(e); Nav.replace(Scr.Scan(id, true))
+                }
                 Spacer(Modifier.height(6.dp))
             }
             items((1..e.totalQuestions).toList(), key = { it }) { q ->
@@ -450,4 +479,6 @@ fun KeyScreen(id: String) {
             item { Spacer(Modifier.height(60.dp)) }
         }
     }
+    if (askIncomplete) ConfirmDialog(L.t("keyIncompleteTitle"), "$missing ${L.t("keyIncomplete")}", L.t("saveAnyway"),
+        danger = false, onDismiss = { askIncomplete = false }) { save() }
 }

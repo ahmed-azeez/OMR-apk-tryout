@@ -151,6 +151,17 @@ object L {
         "studentsCount" to ("students" to "طالب"),
         "data" to ("Data" to "البيانات"),
         "aboutTitle" to ("About" to "حول التطبيق"),
+        "preview" to ("Answer sheet preview" to "معاينة ورقة الإجابة"),
+        "copiesWord" to ("copies" to "نسخة"),
+        "print" to ("Print" to "طباعة"),
+        "openWith" to ("Open in another app" to "فتح بتطبيق آخر"),
+        "zoomHint" to ("Pinch to zoom · double-tap to zoom in/out" to "باعد بإصبعين للتكبير · انقر مرتين للتكبير/التصغير"),
+        "moreCopies" to ("more identical copies in the PDF" to "نسخ مطابقة أخرى في ملف PDF"),
+        "saveKey" to ("Save answer key" to "حفظ مفتاح الإجابة"),
+        "keyProgress" to ("answered" to "تم إدخالها"),
+        "keyIncompleteTitle" to ("Answer key incomplete" to "مفتاح الإجابة غير مكتمل"),
+        "keyIncomplete" to ("questions have no correct answer yet. Students will get 0 on them. Save anyway?" to "سؤالاً بلا إجابة صحيحة بعد، وسيحصل الطلبة على صفر فيها. هل تريد الحفظ على أي حال؟"),
+        "saveAnyway" to ("Save anyway" to "احفظ على أي حال"),
         "edited" to ("edited" to "معدّلة"),
     )
 
