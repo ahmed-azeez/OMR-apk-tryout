@@ -226,7 +226,10 @@ fun ExamEditScreen(id: String?) {
             idDigits = (idDigits.toIntOrNull() ?: 0).coerceIn(0, 10),
             arabicOptions = arabic,
             negative = negative.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
-            sections = sections.map { it.copy(count = it.count.coerceIn(1, 300), options = it.options.coerceIn(2, 10)) }.toMutableList(),
+            sections = sections.map {
+                val n = it.count.coerceIn(1, 300)
+                it.copy(count = n, options = it.options.coerceIn(2, 10), attempt = if (it.attempt in 1 until n) it.attempt else 0)
+            }.toMutableList(),
         )
         // drop key entries beyond the new question count / option range
         e.key = e.key.filter { (q, v) -> q <= e.totalQuestions && v.all { it < e.sectionOf(q).nOptions } }.toMutableMap()
@@ -300,6 +303,24 @@ private fun SectionCard(i: Int, s: Section, canDelete: Boolean, onChange: (Secti
                     it.replace(',', '.').toDoubleOrNull()?.let { m -> if (m > 0) onChange(s.copy(marks = m)) }
                 }, label = { Text(L.t("marksEach")) }, modifier = Modifier.weight(1f), singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+            }
+            // "answer any N of M"
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NumberField(L.t("answerAny"), s.attempt, 0, s.count, Modifier.weight(1f)) { onChange(s.copy(attempt = it)) }
+                Spacer(Modifier.width(8.dp))
+                Text(if (s.isOptional) "${s.attempt} ${L.t("of")} ${s.count}" else L.t("allRequired"),
+                    color = if (s.isOptional) Accent else Muted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+            if (s.isOptional) {
+                Text(L.t("ifMore"), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                Row(Modifier.padding(top = 4.dp)) {
+                    AppChip(L.t("pickFirst"), s.pick != "best") { onChange(s.copy(pick = "first")) }
+                    Spacer(Modifier.width(8.dp))
+                    AppChip(L.t("pickBest"), s.pick == "best") { onChange(s.copy(pick = "best")) }
+                }
+                Text("${L.t("maxScore")}: ${fmtScore(s.attempt * s.marks)}", fontSize = 12.sp, color = Muted,
+                    modifier = Modifier.padding(top = 4.dp))
             }
         }
     }

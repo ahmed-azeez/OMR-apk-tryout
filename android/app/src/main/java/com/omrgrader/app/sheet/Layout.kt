@@ -86,7 +86,10 @@ object SheetLayout {
             var g0 = 0
             while (g0 < s.count) {
                 val rows = mutableListOf<Row>()
-                if (first && s.title.isNotBlank()) rows.add(Row.Title(s.title, w))
+                if (first) {
+                    if (s.title.isNotBlank()) rows.add(Row.Title(s.title, w))
+                    if (s.isOptional) rows.add(Row.Title(s.attemptLine(), w))   // "Answer any 20 of 22"
+                }
                 rows.add(header)
                 for (i in g0 until minOf(g0 + Geo.GROUP, s.count)) rows.add(Row.Question(q + i, n, pitch, w))
                 out.add(Block(rows, false, header))
@@ -109,7 +112,7 @@ object SheetLayout {
                 continue
             }
             for (r in b.rows) {
-                val need = when (r) { is Row.Title -> 3; is Row.OptHeader -> 2; else -> 1 }
+                val need = when (r) { is Row.Title -> 4; is Row.OptHeader -> 2; else -> 1 }
                 if (room() < need) {
                     strips.add(mutableListOf())
                     if (r is Row.Question && b.header != null) strips.last().add(b.header)

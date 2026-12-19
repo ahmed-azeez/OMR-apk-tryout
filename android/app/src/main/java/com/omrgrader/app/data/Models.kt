@@ -10,16 +10,25 @@ data class Section(
     var kind: String = "mcq",      // "mcq" | "tf"
     var options: Int = 4,          // 2..10 for mcq
     var marks: Double = 1.0,
+    /** "answer any N of these": 0 = all questions are required */
+    var attempt: Int = 0,
+    /** which answers count when a student answers more than [attempt]: "first" | "best" */
+    var pick: String = "first",
 ) {
     val nOptions: Int get() = if (kind == "tf") 2 else options
+    val isOptional: Boolean get() = attempt in 1 until count
+
+    /** Line printed on the sheet, e.g. "Answer any 20 of 22 / أجب عن 20 من 22" */
+    fun attemptLine(): String = if (isOptional) "Answer any $attempt of $count / أجب عن $attempt من $count" else ""
 
     fun toJson() = JSONObject().put("title", title).put("count", count).put("kind", kind)
-        .put("options", options).put("marks", marks)
+        .put("options", options).put("marks", marks).put("attempt", attempt).put("pick", pick)
 
     companion object {
         fun fromJson(o: JSONObject) = Section(
             o.optString("title"), o.optInt("count", 10), o.optString("kind", "mcq"),
-            o.optInt("options", 4), o.optDouble("marks", 1.0)
+            o.optInt("options", 4), o.optDouble("marks", 1.0),
+            o.optInt("attempt", 0), o.optString("pick", "first")
         )
     }
 }
@@ -52,11 +61,23 @@ data class Exam(
         else (if (arabicOptions) ARABIC else LATIN).take(s.options)
     }
 
+    /** Each section with the question numbers it covers. */
+    fun sectionRanges(): List<Pair<Section, IntRange>> {
+        var start = 1
+        return sections.map { s -> (s to (start until start + s.count)).also { start += s.count } }
+    }
+
     fun maxScore(): Double {
         var m = 0.0
-        for (q in 1..totalQuestions) if (qStatus[q] != "cancel") m += sectionOf(q).marks
+        for ((s, range) in sectionRanges()) {
+            val active = range.count { qStatus[it] != "cancel" }
+            val counted = if (s.attempt in 1 until active) s.attempt else active
+            m += counted * s.marks
+        }
         return m
     }
+
+    val hasOptional: Boolean get() = sections.any { it.isOptional }
 
     fun toJson(): JSONObject {
         val o = JSONObject().put("id", id).put("title", title).put("idDigits", idDigits)

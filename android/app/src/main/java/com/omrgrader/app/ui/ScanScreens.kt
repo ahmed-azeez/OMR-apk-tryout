@@ -380,6 +380,7 @@ fun ReviewScreen(examId: String, uid: String?) {
                         Modifier.fillMaxWidth().heightIn(max = if (bigImage) 900.dp else 260.dp).clickable { bigImage = !bigImage },
                         contentScale = ContentScale.Fit)
                 }
+                if (e.hasOptional) Text(L.t("optionalHint"), fontSize = 12.sp, color = Accent, modifier = Modifier.padding(top = 4.dp))
                 Text(L.t("reviewHint"), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(vertical = 6.dp))
                 Row {
                     AppChip(L.t("needsReview"), onlyProblems) { onlyProblems = true }
@@ -392,6 +393,7 @@ fun ReviewScreen(examId: String, uid: String?) {
                 val stq = status[q] ?: "ok"
                 val res = g.perQ[q]
                 val ring = when {
+                    res == Grader.NOT_COUNTED -> Color(0xFFB0B5C0)
                     stq == "review" -> Warn
                     e.qStatus[q] == "cancel" -> Color.LightGray
                     res == 1 -> Ok
@@ -400,7 +402,7 @@ fun ReviewScreen(examId: String, uid: String?) {
                 }
                 val keyTxt = e.key[q].orEmpty().joinToString("/") { e.optionLabels(q).getOrElse(it) { "?" } }
                 QuestionLine(q, e.sectionOf(q).nOptions, numColor = ring, trailing = {
-                    Text(if (stq == "review") "⚠" else keyTxt,
+                    Text(if (res == Grader.NOT_COUNTED) L.t("notCounted") else if (stq == "review") "⚠" else keyTxt,
                         color = if (stq == "review") Warn else Color.Gray, fontSize = 12.sp)
                 }) { m ->
                     BubbleRow(e.optionLabels(q), answers[q].orEmpty(), m, ring = ring) { o ->

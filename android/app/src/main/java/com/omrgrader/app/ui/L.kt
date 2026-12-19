@@ -162,6 +162,13 @@ object L {
         "keyIncompleteTitle" to ("Answer key incomplete" to "مفتاح الإجابة غير مكتمل"),
         "keyIncomplete" to ("questions have no correct answer yet. Students will get 0 on them. Save anyway?" to "سؤالاً بلا إجابة صحيحة بعد، وسيحصل الطلبة على صفر فيها. هل تريد الحفظ على أي حال؟"),
         "saveAnyway" to ("Save anyway" to "احفظ على أي حال"),
+        "answerAny" to ("Students answer (0 = all)" to "عدد الأسئلة المطلوب حلها (0 = الكل)"),
+        "allRequired" to ("All required" to "جميعها إلزامية"),
+        "ifMore" to ("If a student answers more than required, count:" to "إذا أجاب الطالب عن أكثر من المطلوب، يُحتسب:"),
+        "pickFirst" to ("First answered" to "أول الإجابات بالترتيب"),
+        "pickBest" to ("Best answers" to "أفضل الإجابات"),
+        "notCounted" to ("not counted" to "غير محتسبة"),
+        "optionalHint" to ("Grey = extra answers beyond \"answer any N\", not counted." to "الرمادي = إجابات زائدة عن العدد المطلوب ولم تُحتسب."),
         "edited" to ("edited" to "معدّلة"),
     )
 

@@ -18,20 +18,44 @@ data class Grade(
 }
 
 object Grader {
+    /** per-question code: 1 correct, 0 wrong (incl. multiple), -1 blank, -2 answered but not counted (beyond "answer any N") */
+    const val NOT_COUNTED = -2
+
     fun grade(e: Exam, r: ScanRecord): Grade {
         var score = 0.0; var c = 0; var w = 0; var b = 0
         val per = sortedMapOf<Int, Int>()
-        for (q in 1..e.totalQuestions) {
-            val st = e.qStatus[q]
-            if (st == "cancel") continue
-            val marks = e.sectionOf(q).marks
-            val ans = r.answers[q].orEmpty()
-            if (st == "bonus") { score += marks; c++; per[q] = 1; continue }
-            val key = e.key[q].orEmpty()
-            when {
-                ans.isEmpty() -> { b++; per[q] = -1 }
-                ans.size == 1 && ans[0] in key -> { c++; score += marks; per[q] = 1 }
-                else -> { w++; score -= e.negative; per[q] = 0 }
+        for ((s, range) in e.sectionRanges()) {
+            // outcome of every active question in this section: (q, code, points)
+            val out = mutableListOf<Triple<Int, Int, Double>>()
+            for (q in range) {
+                val st = e.qStatus[q]
+                if (st == "cancel") continue
+                val ans = r.answers[q].orEmpty()
+                val key = e.key[q].orEmpty()
+                out.add(when {
+                    st == "bonus" -> Triple(q, 1, s.marks)
+                    ans.isEmpty() -> Triple(q, -1, 0.0)
+                    ans.size == 1 && ans[0] in key -> Triple(q, 1, s.marks)
+                    else -> Triple(q, 0, -e.negative)
+                })
+            }
+            val limit = s.attempt
+            if (limit in 1 until out.size) {
+                // "answer any N": count N answered questions, by order or the best ones
+                val answered = out.filter { it.second != -1 }
+                val chosen = (if (s.pick == "best") answered.sortedByDescending { it.third } else answered)
+                    .take(limit).map { it.first }.toSet()
+                for ((q, code, pts) in out) when {
+                    q in chosen -> { per[q] = code; score += pts; if (code == 1) c++ else w++ }
+                    code == -1 -> per[q] = -1
+                    else -> per[q] = NOT_COUNTED
+                }
+                b += maxOf(0, limit - answered.size)      // only genuinely missing answers count as blank
+            } else {
+                for ((q, code, pts) in out) {
+                    per[q] = code; score += pts
+                    when (code) { 1 -> c++; 0 -> w++; else -> b++ }
+                }
             }
         }
         return Grade(max(0.0, score), e.maxScore(), c, w, b, per)
