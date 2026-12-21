@@ -166,5 +166,31 @@ fun BubbleRow(labels: List<String>, selected: List<Int>, modifier: Modifier = Mo
     }
 }
 
+/**
+ * One question: number, bubbles, and a trailing item (status / key).
+ * Up to 6 options fit on one line; with more the number and trailing item move to a line
+ * above and the bubbles get the full width (11-20 options wrap onto rows of 10).
+ */
+@Composable
+fun QuestionLine(q: Int, nOptions: Int, numColor: Color = Ink, trailing: @Composable () -> Unit,
+                 bubbles: @Composable (Modifier) -> Unit) {
+    if (nOptions <= 6) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("$q", Modifier.width(36.dp), fontWeight = FontWeight.Bold, color = numColor)
+            bubbles(Modifier.weight(1f))
+            Spacer(Modifier.width(6.dp))
+            trailing()
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("$q", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = numColor)
+                trailing()
+            }
+            bubbles(Modifier.fillMaxWidth())
+        }
+    }
+}
+
 fun fmt(x: Double, d: Int = 2): String = if (x.isNaN()) "–" else String.format(java.util.Locale.US, "%.${d}f", x)
 fun fmtScore(x: Double): String = if (x == Math.floor(x)) x.toLong().toString() else fmt(x, 2)
