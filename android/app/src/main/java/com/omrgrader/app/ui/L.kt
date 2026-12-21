@@ -169,6 +169,7 @@ object L {
         "pickBest" to ("Best answers" to "أفضل الإجابات"),
         "notCounted" to ("not counted" to "غير محتسبة"),
         "optionalHint" to ("Grey = extra answers beyond \"answer any N\", not counted." to "الرمادي = إجابات زائدة عن العدد المطلوب ولم تُحتسب."),
+        "savedNext" to ("Saved · scan the next sheet" to "تم الحفظ · امسح الورقة التالية"),
         "edited" to ("edited" to "معدّلة"),
     )
 

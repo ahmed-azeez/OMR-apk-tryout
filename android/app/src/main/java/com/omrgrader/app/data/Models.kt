@@ -8,7 +8,7 @@ data class Section(
     var title: String = "",
     var count: Int = 10,
     var kind: String = "mcq",      // "mcq" | "tf"
-    var options: Int = 4,          // 2..10 for mcq
+    var options: Int = 4,          // 2..20 for mcq (matching questions need many)
     var marks: Double = 1.0,
     /** "answer any N of these": 0 = all questions are required */
     var attempt: Int = 0,
@@ -89,8 +89,8 @@ data class Exam(
     }
 
     companion object {
-        val LATIN = listOf("A", "B", "C", "D", "E", "F", "G", "H", "I", "J")
-        val ARABIC = listOf("أ", "ب", "ج", "د", "هـ", "و", "ز", "ح", "ط", "ي")
+        val LATIN = listOf("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T")
+        val ARABIC = listOf("أ", "ب", "ج", "د", "هـ", "و", "ز", "ح", "ط", "ي", "ك", "ل", "م", "ن", "س", "ع", "ف", "ص", "ق", "ر")
 
         fun fromJson(o: JSONObject): Exam {
             val e = Exam(

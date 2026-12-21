@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -102,10 +103,11 @@ private fun tabCenter(w: Float, p: Float, rtl: Boolean): Float {
 fun AppBottomBar(selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     val pos = remember { Animatable(selected.toFloat()) }
     LaunchedEffect(selected) { pos.animateTo(selected.toFloat(), spring(dampingRatio = 0.72f, stiffness = 300f)) }
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val rtl = true    // fixed order in both languages: Home always on the right
     val density = LocalDensity.current
     val inset = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
 
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
     Box(modifier.fillMaxWidth().padding(start = BAR_SIDE, end = BAR_SIDE, bottom = inset + BAR_BOTTOM)) {
         BoxWithConstraints(
             Modifier.fillMaxWidth().height(BAR_H)
@@ -162,5 +164,6 @@ fun AppBottomBar(selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -
                 }
             }
         }
+    }
     }
 }

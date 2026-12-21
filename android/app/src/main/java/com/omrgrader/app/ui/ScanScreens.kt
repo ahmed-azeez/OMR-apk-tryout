@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Size
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
@@ -347,8 +348,15 @@ fun ReviewScreen(examId: String, uid: String?) {
         append(L.t("blank")).append(' ').append(g.blank)
     }
 
+    // after a fresh scan, Back = save and return to the camera for the next sheet (EvalBee style)
+    val backToScanner = {
+        save(true)
+        Toast.makeText(ctx, L.t("savedNext"), Toast.LENGTH_SHORT).show()
+    }
+    if (uid == null) BackHandler { backToScanner() }
+
     Scaffold(topBar = {
-        Bar(L.t("review")) {
+        Bar(L.t("review"), onBack = if (uid == null) backToScanner else null) {
             if (uid != null) {
                 IconButton(onClick = { Exports.shareText(ctx, resultText()) }) { Icon(Icons.Default.Share, L.t("shareResult")) }
                 IconButton(onClick = { askDelete = true }) { Icon(Icons.Default.Delete, L.t("delete")) }

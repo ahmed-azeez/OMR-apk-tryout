@@ -228,7 +228,7 @@ fun ExamEditScreen(id: String?) {
             negative = negative.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
             sections = sections.map {
                 val n = it.count.coerceIn(1, 300)
-                it.copy(count = n, options = it.options.coerceIn(2, 10), attempt = if (it.attempt in 1 until n) it.attempt else 0)
+                it.copy(count = n, options = it.options.coerceIn(2, 20), attempt = if (it.attempt in 1 until n) it.attempt else 0)
             }.toMutableList(),
         )
         // drop key entries beyond the new question count / option range
@@ -294,7 +294,7 @@ private fun SectionCard(i: Int, s: Section, canDelete: Boolean, onChange: (Secti
                 NumberField(L.t("nQuestions"), s.count, 1, 300, Modifier.weight(1f)) { onChange(s.copy(count = it)) }
                 Spacer(Modifier.width(6.dp))
                 if (s.kind == "mcq") {
-                    NumberField(L.t("nOptions"), s.options, 2, 10, Modifier.weight(1f)) { onChange(s.copy(options = it)) }
+                    NumberField(L.t("nOptions"), s.options, 2, 20, Modifier.weight(1f)) { onChange(s.copy(options = it)) }
                     Spacer(Modifier.width(6.dp))
                 }
                 var marks by remember(i) { mutableStateOf(fmtScore(s.marks)) }

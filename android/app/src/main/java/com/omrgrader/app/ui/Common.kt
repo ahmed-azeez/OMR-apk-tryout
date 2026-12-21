@@ -119,8 +119,9 @@ fun AppRoot() {
 
 /** Page header used as Scaffold topBar. Tab pages pass back = false. */
 @Composable
-fun Bar(title: String, back: Boolean = true, subtitle: String = "", actions: @Composable RowScope.() -> Unit = {}) {
-    GradientHeader(title, subtitle = subtitle, onBack = if (back) ({ Nav.back() }) else null, trailing = actions)
+fun Bar(title: String, back: Boolean = true, subtitle: String = "", onBack: (() -> Unit)? = null,
+        actions: @Composable RowScope.() -> Unit = {}) {
+    GradientHeader(title, subtitle = subtitle, onBack = if (back) (onBack ?: { Nav.back() }) else null, trailing = actions)
 }
 
 @Composable
@@ -137,51 +138,30 @@ fun BubbleRow(labels: List<String>, selected: List<Int>, modifier: Modifier = Mo
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(modifier) {
             val gap = 5.dp
-            val n = labels.size.coerceAtLeast(1)
+            val perRow = if (labels.size > 10) 10 else labels.size.coerceAtLeast(1)   // 11-20 options: rows of 10
             val wide = labels.any { it.length > 2 }
-            val fit = (maxWidth - gap * (n - 1)) / n
+            val fit = (maxWidth - gap * (perRow - 1)) / perRow
             val size = minOf(if (wide) 46.dp else 36.dp, fit)
-            Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
-                labels.forEachIndexed { i, lab ->
-                    val on = i in selected
-                    Box(
-                        Modifier.size(size)
-                            .border(1.5.dp, ring, CircleShape)
-                            .background(if (on) ring else Color.White, CircleShape)
-                            .clickable(enabled = enabled) { onTap(i) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(lab, color = if (on) Color.White else ring, fontWeight = FontWeight.Bold,
-                            fontSize = if (size < 30.dp) 11.sp else 13.sp, maxLines = 1)
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                labels.indices.chunked(perRow).forEach { rowIdx ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+                        rowIdx.forEach { i ->
+                            val lab = labels[i]
+                            val on = i in selected
+                            Box(
+                                Modifier.size(size)
+                                    .border(1.5.dp, ring, CircleShape)
+                                    .background(if (on) ring else Color.White, CircleShape)
+                                    .clickable(enabled = enabled) { onTap(i) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(lab, color = if (on) Color.White else ring, fontWeight = FontWeight.Bold,
+                                    fontSize = if (size < 30.dp) 11.sp else 13.sp, maxLines = 1)
+                            }
+                        }
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * One question: number, bubbles, and a trailing item (status / key).
- * Up to 6 options fit on one line; with more (up to 10) the number and trailing item
- * move to a line above and the bubbles get the full width.
- */
-@Composable
-fun QuestionLine(q: Int, nOptions: Int, numColor: Color = Ink, trailing: @Composable () -> Unit,
-                 bubbles: @Composable (Modifier) -> Unit) {
-    if (nOptions <= 6) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("$q", Modifier.width(36.dp), fontWeight = FontWeight.Bold, color = numColor)
-            bubbles(Modifier.weight(1f))
-            Spacer(Modifier.width(6.dp))
-            trailing()
-        }
-    } else {
-        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("$q", Modifier.weight(1f), fontWeight = FontWeight.Bold, color = numColor)
-                trailing()
-            }
-            bubbles(Modifier.fillMaxWidth())
         }
     }
 }
