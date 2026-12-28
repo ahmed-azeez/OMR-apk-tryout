@@ -101,8 +101,8 @@ fun appTypography(): Typography {
 @Composable
 fun GradientHeader(
     title: String, subtitle: String = "", top: String = L.t("appName"), onBack: (() -> Unit)? = null,
-    trailing: @Composable RowScope.() -> Unit = {}, bottom: @Composable ColumnScope.() -> Unit = {},
-    logo: android.graphics.Bitmap? = null,
+    trailing: @Composable RowScope.() -> Unit = {}, logo: android.graphics.Bitmap? = null,
+    bottom: @Composable ColumnScope.() -> Unit = {},
 ) {
     Box(Modifier.fillMaxWidth().background(HeaderBrush)) {
     Canvas(Modifier.matchParentSize()) {
