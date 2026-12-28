@@ -97,7 +97,8 @@ fun HomeScreen() {
     val avg = if (pcts.isEmpty()) "—" else "${Math.round(pcts.average())}%"
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = NAV_SPACE)) {
         GradientHeader(
-            title = L.t("welcome"),
+            logo = Repo.logo(),
+            title = Repo.institute.ifBlank { L.t("welcome") },
             subtitle = SimpleDateFormat("EEEE · yyyy-MM-dd", if (L.rtl) Locale("ar") else Locale.US).format(Date()),
             top = L.t("appTagline")
         ) {
@@ -216,6 +217,8 @@ fun ExamEditScreen(id: String?) {
     var idDigits by remember { mutableStateOf((orig?.idDigits ?: 4).toString()) }
     var arabic by remember { mutableStateOf(orig?.arabicOptions ?: false) }
     var negative by remember { mutableStateOf(fmtScore(orig?.negative ?: 0.0)) }
+    var department by remember { mutableStateOf(orig?.department ?: "") }
+    var stage by remember { mutableStateOf(orig?.stage ?: "") }
     val sections = remember { mutableStateListOf<Section>().apply { addAll(orig?.sections?.map { it.copy() } ?: listOf(Section())) } }
 
     fun save() {
@@ -225,6 +228,8 @@ fun ExamEditScreen(id: String?) {
             title = title.trim(),
             idDigits = (idDigits.toIntOrNull() ?: 0).coerceIn(0, 10),
             arabicOptions = arabic,
+            department = department.trim(),
+            stage = stage.trim(),
             negative = negative.replace(',', '.').toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
             sections = sections.map {
                 val n = it.count.coerceIn(1, 300)
@@ -245,6 +250,13 @@ fun ExamEditScreen(id: String?) {
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
             OutlinedTextField(title, { title = it }, label = { Text(L.t("examTitle")) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Spacer(Modifier.height(8.dp))
+            Row {
+                OutlinedTextField(department, { department = it }, label = { Text(L.t("dept")) }, modifier = Modifier.weight(1f), singleLine = true)
+                Spacer(Modifier.width(8.dp))
+                OutlinedTextField(stage, { stage = it }, label = { Text(L.t("stage")) }, modifier = Modifier.weight(1f), singleLine = true)
+            }
+            Text(L.t("printedOnSheet"), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 2.dp))
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(idDigits, { idDigits = it.filter(Char::isDigit).take(2) }, label = { Text(L.t("idDigits")) },

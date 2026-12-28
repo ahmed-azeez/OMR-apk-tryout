@@ -170,6 +170,13 @@ object L {
         "notCounted" to ("not counted" to "غير محتسبة"),
         "optionalHint" to ("Grey = extra answers beyond \"answer any N\", not counted." to "الرمادي = إجابات زائدة عن العدد المطلوب ولم تُحتسب."),
         "savedNext" to ("Saved · scan the next sheet" to "تم الحفظ · امسح الورقة التالية"),
+        "institute" to ("Institute" to "المؤسسة"),
+        "instituteName" to ("Institute name" to "اسم المؤسسة / الكلية"),
+        "instituteHint" to ("Shown on the home screen and printed on answer sheets." to "يظهر في الشاشة الرئيسية ويُطبع على أوراق الإجابة."),
+        "uploadLogo" to ("Upload logo" to "رفع الشعار"),
+        "changeLogo" to ("Change logo" to "تغيير الشعار"),
+        "removeLogo" to ("Remove logo" to "حذف الشعار"),
+        "printedOnSheet" to ("Printed on the answer sheet (leave empty to let students write it)." to "تُطبع على ورقة الإجابة (اتركها فارغة ليكتبها الطالب)."),
         "edited" to ("edited" to "معدّلة"),
     )
 

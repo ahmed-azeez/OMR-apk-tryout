@@ -39,6 +39,8 @@ data class Exam(
     var idDigits: Int = 4,
     var arabicOptions: Boolean = false,
     var negative: Double = 0.0,              // marks deducted per wrong answer
+    var department: String = "",             // printed on the answer sheet
+    var stage: String = "",
     var sections: MutableList<Section> = mutableListOf(Section()),
     var key: MutableMap<Int, List<Int>> = mutableMapOf(),   // question -> accepted options
     var qStatus: MutableMap<Int, String> = mutableMapOf(),  // question -> "bonus" | "cancel"
@@ -82,6 +84,7 @@ data class Exam(
     fun toJson(): JSONObject {
         val o = JSONObject().put("id", id).put("title", title).put("idDigits", idDigits)
             .put("arabicOptions", arabicOptions).put("negative", negative).put("created", created)
+            .put("department", department).put("stage", stage)
         o.put("sections", JSONArray().apply { sections.forEach { put(it.toJson()) } })
         o.put("key", JSONObject().apply { key.forEach { (q, v) -> put(q.toString(), JSONArray(v)) } })
         o.put("qStatus", JSONObject().apply { qStatus.forEach { (q, v) -> put(q.toString(), v) } })
@@ -96,6 +99,7 @@ data class Exam(
             val e = Exam(
                 o.getString("id"), o.optString("title"), o.optInt("idDigits", 4),
                 o.optBoolean("arabicOptions"), o.optDouble("negative", 0.0),
+                department = o.optString("department"), stage = o.optString("stage"),
                 created = o.optLong("created", System.currentTimeMillis())
             )
             val sa = o.optJSONArray("sections")

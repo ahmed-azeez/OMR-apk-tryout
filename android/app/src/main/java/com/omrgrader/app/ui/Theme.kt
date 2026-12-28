@@ -37,7 +37,10 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -99,6 +102,7 @@ fun appTypography(): Typography {
 fun GradientHeader(
     title: String, subtitle: String = "", top: String = L.t("appName"), onBack: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {}, bottom: @Composable ColumnScope.() -> Unit = {},
+    logo: android.graphics.Bitmap? = null,
 ) {
     Box(Modifier.fillMaxWidth().background(HeaderBrush)) {
     Canvas(Modifier.matchParentSize()) {
@@ -124,7 +128,8 @@ fun GradientHeader(
                     modifier = Modifier.align(Alignment.Center).padding(horizontal = 96.dp))
             }
             Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = if (logo != null) 70.dp else 0.dp))
             if (subtitle.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(subtitle, color = Color.White.copy(alpha = 0.82f), fontSize = 13.sp, textAlign = TextAlign.Center,
@@ -133,6 +138,14 @@ fun GradientHeader(
             bottom()
         }
         Box(Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(Bg))
+    }
+    if (logo != null) {
+        androidx.compose.foundation.Image(
+            logo.asImageBitmap(), null, contentScale = ContentScale.Crop,
+            modifier = Modifier.align(AbsoluteAlignment.TopLeft).statusBarsPadding().padding(start = 18.dp, top = 30.dp)
+                .size(64.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(Color.White)
+                .border(2.dp, Color.White, CircleShape)
+        )
     }
     }
 }

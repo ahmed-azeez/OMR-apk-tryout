@@ -43,6 +43,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -115,6 +117,11 @@ fun StudentsScreen() {
 fun SettingsScreen() {
     @Suppress("UNUSED_VARIABLE") val v = Repo.version
     val ctx = LocalContext.current
+    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val bmp = loadSquareImage(ctx, uri, 512)
+        if (bmp != null) Repo.setLogo(bmp) else Toast.makeText(ctx, L.t("importFailed"), Toast.LENGTH_LONG).show()
+    }
     val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val ok = try { Exports.restore(ctx, uri) } catch (t: Throwable) { false }
@@ -122,6 +129,29 @@ fun SettingsScreen() {
     }
     Scaffold(topBar = { Bar(L.t("tabMore"), back = false) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = NAV_SPACE)) {
+            SectionTitle(L.t("institute"))
+            SoftCard(pad = 14.dp) {
+                var inst by remember { mutableStateOf(Repo.institute) }
+                OutlinedTextField(inst, { inst = it; Repo.setInstitute(it.trim()) }, label = { Text(L.t("instituteName")) },
+                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(L.t("instituteHint"), fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val logo = Repo.logo()
+                    Box(Modifier.size(64.dp).clip(CircleShape).background(SoftBrand), contentAlignment = Alignment.Center) {
+                        if (logo != null) androidx.compose.foundation.Image(logo.asImageBitmap(), null,
+                            contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp).clip(CircleShape))
+                        else Text("🏛", fontSize = 28.sp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        SecondaryButton(if (logo == null) L.t("uploadLogo") else L.t("changeLogo"), Modifier.fillMaxWidth()) {
+                            logoPicker.launch("image/*")
+                        }
+                        if (logo != null) TextButton(onClick = { Repo.setLogo(null) }) { Text(L.t("removeLogo"), color = Bad) }
+                    }
+                }
+            }
             SectionTitle(L.t("language"))
             Row {
                 AppChip("العربية", Repo.language == "ar") { Repo.setLanguage(ctx, "ar") }
@@ -140,9 +170,26 @@ fun SettingsScreen() {
             }
             SectionTitle(L.t("aboutTitle"))
             SoftCard(pad = 14.dp) {
-                Text("OMR Grader 0.5.1", fontWeight = FontWeight.Bold, color = Ink)
+                Text("OMR Grader 0.6.0", fontWeight = FontWeight.Bold, color = Ink)
                 Text(L.t("about"), color = Muted, fontSize = 13.sp)
             }
         }
     }
 }
+
+
+/** Decode an image (downsampled), centre-crop it to a square and scale to [size] px. */
+private fun loadSquareImage(ctx: android.content.Context, uri: android.net.Uri, size: Int): android.graphics.Bitmap? = try {
+    val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, opts) }
+    var sample = 1
+    while (minOf(opts.outWidth, opts.outHeight) / (sample * 2) >= size) sample *= 2
+    val src = ctx.contentResolver.openInputStream(uri)?.use {
+        android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+    if (src == null) null else {
+        val side = minOf(src.width, src.height)
+        val sq = android.graphics.Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
+        android.graphics.Bitmap.createScaledBitmap(sq, size, size, true)
+    }
+} catch (t: Throwable) { null }

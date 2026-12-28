@@ -1,6 +1,8 @@
 package com.omrgrader.app.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -27,6 +29,12 @@ object Repo {
     var language: String = "ar"
         private set
 
+    /** Institute name shown on the home screen and printed on answer sheets. */
+    var institute: String = ""
+        private set
+    private var logoCache: Bitmap? = null
+    private var logoLoaded = false
+
     fun init(ctx: Context) {
         root = File(ctx.filesDir, "data").apply { mkdirs() }
         File(root, "results").mkdirs()
@@ -43,6 +51,10 @@ object Repo {
 
     fun reload() {
         exams.clear(); students.clear(); results.clear()
+        institute = try {
+            val f = File(root, "settings.json"); if (f.exists()) JSONObject(f.readText()).optString("institute") else ""
+        } catch (e: Exception) { "" }
+        logoLoaded = false; logoCache = null
         readArray(File(root, "exams.json"))?.let { a -> for (i in 0 until a.length()) exams.add(Exam.fromJson(a.getJSONObject(i))) }
         readArray(File(root, "students.json"))?.let { a ->
             for (i in 0 until a.length()) Student.fromJson(a.getJSONObject(i)).let { students[it.id] = it }
@@ -127,6 +139,31 @@ object Repo {
     private fun saveResults(examId: String) {
         writeAtomic(File(File(root, "results"), "$examId.json"),
             JSONArray().apply { results(examId).forEach { put(it.toJson()) } }.toString())
+        version++
+    }
+
+    // ---- institute ---------------------------------------------------------------
+    fun setInstitute(name: String) {
+        institute = name
+        writeAtomic(File(root, "settings.json"), JSONObject().put("institute", name).toString())
+        version++
+    }
+
+    private fun logoFile() = File(root, "logo.png")
+
+    fun logo(): Bitmap? {
+        if (!logoLoaded) {
+            logoCache = try { if (logoFile().exists()) BitmapFactory.decodeFile(logoFile().path) else null } catch (e: Throwable) { null }
+            logoLoaded = true
+        }
+        return logoCache
+    }
+
+    /** Save (square, already cropped) or remove the institute logo. */
+    fun setLogo(bmp: Bitmap?) {
+        if (bmp == null) logoFile().delete()
+        else logoFile().outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        logoCache = bmp; logoLoaded = true
         version++
     }
 
