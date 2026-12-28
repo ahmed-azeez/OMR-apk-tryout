@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -142,7 +143,7 @@ fun GradientHeader(
     if (logo != null) {
         androidx.compose.foundation.Image(
             logo.asImageBitmap(), null, contentScale = ContentScale.Crop,
-            modifier = Modifier.align(AbsoluteAlignment.TopLeft).statusBarsPadding().padding(start = 18.dp, top = 30.dp)
+            modifier = Modifier.align(AbsoluteAlignment.TopLeft).statusBarsPadding().absolutePadding(left = 18.dp, top = 30.dp)
                 .size(64.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(Color.White)
                 .border(2.dp, Color.White, CircleShape)
         )

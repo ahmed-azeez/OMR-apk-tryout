@@ -5,7 +5,7 @@ import com.omrgrader.app.data.Repo
 /** Arabic / English strings. */
 object L {
     private val s: Map<String, Pair<String, String>> = mapOf(
-        "appName" to ("OMR Grader" to "المصحح الآلي OMR"),
+        "appName" to ("Bubble Exam" to "المصحح الآلي"),
         "exams" to ("Exams" to "الامتحانات"),
         "newExam" to ("New exam" to "امتحان جديد"),
         "noExams" to ("No exams yet. Tap + to create one." to "لا توجد امتحانات بعد. اضغط + لإنشاء امتحان."),

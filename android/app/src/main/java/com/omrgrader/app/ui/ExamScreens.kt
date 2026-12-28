@@ -100,7 +100,7 @@ fun HomeScreen() {
             logo = Repo.logo(),
             title = Repo.institute.ifBlank { L.t("welcome") },
             subtitle = SimpleDateFormat("EEEE · yyyy-MM-dd", if (L.rtl) Locale("ar") else Locale.US).format(Date()),
-            top = L.t("appTagline")
+            top = L.t("appName")
         ) {
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.14f))

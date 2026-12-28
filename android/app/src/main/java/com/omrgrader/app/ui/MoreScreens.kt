@@ -170,7 +170,7 @@ fun SettingsScreen() {
             }
             SectionTitle(L.t("aboutTitle"))
             SoftCard(pad = 14.dp) {
-                Text("OMR Grader 0.6.0", fontWeight = FontWeight.Bold, color = Ink)
+                Text("Bubble Exam 0.6.1", fontWeight = FontWeight.Bold, color = Ink)
                 Text(L.t("about"), color = Muted, fontSize = 13.sp)
             }
         }
