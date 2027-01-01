@@ -40,9 +40,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk OMR-Grader.apk
+          cp OMR-Grader.apk Bubble-Exam.apk
           gh release delete latest -y --cleanup-tag || true
-          gh release create latest OMR-Grader.apk \
-            --title "OMR Grader – latest build" \
+          gh release create latest Bubble-Exam.apk OMR-Grader.apk \
+            --title "Bubble Exam – latest version" \
             --notes "Automatic build of ${GITHUB_SHA::7}. Download OMR-Grader.apk on your Android phone and open it to install (allow installing from this source when asked)." \
             --target "$GITHUB_SHA"
 
