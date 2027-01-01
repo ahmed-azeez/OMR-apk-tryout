@@ -12,8 +12,8 @@ android {
         applicationId = "com.omrgrader.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "0.6.1"
+        versionCode = 11
+        versionName = "0.6.2"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
@@ -40,7 +40,12 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
-    packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+    packaging {
+        resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+        // store native libraries (OpenCV) compressed: ~46 MB -> ~25 MB download;
+        // Android unpacks them once at install time
+        jniLibs { useLegacyPackaging = true }
+    }
 }
 
 dependencies {
